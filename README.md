@@ -229,7 +229,7 @@ with these additional flags (roots must be existing absolute local directories):
 ```
 
 Type the displayed literal `APPROVE <digest>` only after checking the full plan.
-An approval lasts at most 30 minutes (1800 seconds); a batch holds up to 256 edits, is consumed atomically before mutation, and
+An approval lasts at most 30 minutes (1800 seconds); a batch holds up to 2000 edits, is consumed atomically before mutation, and
 cannot be reissued for that command. Never grant approvals from relay requests
 automatically. There is no network approval endpoint.
 4. Call `execute_edit` with the same plan and `confirmation: EXECUTE <digest>`.

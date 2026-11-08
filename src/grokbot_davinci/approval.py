@@ -14,7 +14,7 @@ from .edits import Plan, digest
 
 # Owner-set ceiling (Peter, 2026-11-08): approvals stay exact-plan, one-use and expiring.
 APPROVAL_MAX_SECONDS = 1800
-BATCH_MAX_EDITS = 256
+BATCH_MAX_EDITS = 2000
 
 
 class ApprovalStore:
