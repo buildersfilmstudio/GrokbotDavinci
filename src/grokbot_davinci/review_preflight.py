@@ -49,7 +49,9 @@ def read_plan(name):
     finally:
         os.close(fd)
     plan = Plan.model_validate_json(raw)
-    if plan.project_id != PROJECT or plan.timeline_id != TIMELINE:
+    # Project stays pinned; the timeline must be a connector working copy,
+    # which inspect_batch enforces against the copies table below.
+    if plan.project_id != PROJECT:
         raise PermissionError("protected_working_scope_required")
     if plan.action.kind in ("queue_render", "start_render"):
         raise PermissionError("render_export_not_authorized")
