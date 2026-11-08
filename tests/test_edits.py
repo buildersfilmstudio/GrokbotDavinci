@@ -120,9 +120,11 @@ def env(tmp_path):
             "SetLUT",
             "AddFusionComp",
             "GetFusionCompByIndex",
+            "GetTrackTypeAndIndex",
         ]
     )
     clip.GetUniqueId.return_value = "clip1"
+    clip.GetTrackTypeAndIndex.return_value = ["video", 2]
     clip.AddFusionComp.return_value = comp
     clip.GetFusionCompByIndex.return_value = comp
     values = {}
@@ -904,7 +906,7 @@ def test_native_wrong_placement_is_failure_and_never_rearmed(env):
     [
         {"record_frame": 10},
         {"track_index": 2},
-        {"record_frame": 10, "track_index": 2, "media_type": 2},
+        {"record_frame": 10, "track_index": 2, "media_type": 3},
     ],
 )
 def test_partial_or_audio_positioned_placement_rejected(extra):
@@ -928,3 +930,95 @@ def test_positioned_still_refused_before_native_default_duration_can_apply(env):
     with pytest.raises(PermissionError, match="requires_encoded_video"):
         run(env, action)
     env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
+
+
+def audio_setup(env, suffix=".wav"):
+    action, properties = positioned_setup(env)
+    asset = env["output"].parent / ("voice" + suffix)
+    asset.write_bytes(b"mock-only")
+    properties["File Path"] = str(asset)
+    env["clip"].GetTrackTypeAndIndex.return_value = ["audio", 2]
+    action["media_type"] = 2
+    return action, properties
+
+
+def test_audio_positioned_placement_sends_typed_fields_and_reads_back(env):
+    action, _ = audio_setup(env)
+    result, plan = run(env, action)
+    sent = env["p"].GetMediaPool().AppendToTimeline.call_args.args[0][0]
+    assert sent["mediaType"] == 2 and sent["recordFrame"] == 10 and sent["trackIndex"] == 2
+    assert result["clip_ids"] == ["clip1"] and result["media_type"] == 2
+    env["t"].GetTrackCount.assert_any_call("audio")
+    env["t"].GetItemListInTrack.assert_any_call("audio", 2)
+    with pytest.raises(PermissionError, match="consumed"):
+        env["editor"].execute(plan)
+
+
+def test_audio_missing_track_refused_before_append(env):
+    action, _ = audio_setup(env)
+    action["track_index"] = 99
+    with pytest.raises(ValueError, match="target_audio_track_missing"):
+        run(env, action)
+    env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
+
+
+def test_audio_before_timeline_start_refused(env):
+    action, _ = audio_setup(env)
+    env["t"].GetStartFrame.return_value = 86400
+    with pytest.raises(ValueError, match="before_timeline_start"):
+        run(env, action)
+    env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
+
+
+def test_audio_overlap_refused_but_video_items_do_not_block(env):
+    action, _ = audio_setup(env)
+    other = Mock(); other.GetStart.return_value = 0; other.GetEnd.return_value = 20
+    env["t"].GetItemListInTrack.side_effect = lambda kind, i: [other] if kind == "audio" else []
+    with pytest.raises(PermissionError, match="target_interval_occupied"):
+        run(env, action)
+    env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
+    env["t"].GetItemListInTrack.side_effect = lambda kind, i: [other] if kind == "video" else []
+    result, _ = run(env, action)
+    assert result["media_type"] == 2
+
+
+def test_audio_rejects_non_audio_asset(env):
+    action, _ = audio_setup(env, ".png")
+    with pytest.raises(PermissionError, match="positioned_audio_requires"):
+        run(env, action)
+    env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
+
+
+def test_audio_av_file_still_requires_matching_fps(env):
+    action, properties = audio_setup(env, ".mov")
+    properties["FPS"] = "30"
+    with pytest.raises(ValueError, match="fps_must_match"):
+        run(env, action)
+
+
+@pytest.mark.parametrize("where", [["video", 2], ["audio", 3]])
+def test_audio_wrong_track_readback_is_failure_never_rearmed(env, where):
+    action, _ = audio_setup(env)
+    env["clip"].GetTrackTypeAndIndex.return_value = where
+    plan = make_plan("project", "copy", ACTION.validate_python(action))
+    env["store"].approve(plan)
+    with pytest.raises(RuntimeError, match="native_readback_mismatch"):
+        env["editor"].execute(plan)
+    with pytest.raises(PermissionError, match="consumed"):
+        env["editor"].execute(plan)
+    assert env["p"].GetMediaPool().AppendToTimeline.call_count == 1
+
+
+def test_audio_multiple_returned_items_is_failure(env):
+    action, _ = audio_setup(env)
+    env["p"].GetMediaPool().AppendToTimeline.return_value = [env["clip"], env["clip"]]
+    with pytest.raises(RuntimeError, match="native_readback_mismatch"):
+        run(env, action)
+
+
+def test_digest_covers_audio_placement_fields():
+    base = {"kind": "append_clip", "media_id": "m", "start": 0, "end": 24,
+            "record_frame": 10, "track_index": 2}
+    d = lambda x: digest(make_plan("project", "copy", ACTION.validate_python(x)))
+    assert d(base) != d({**base, "media_type": 2})
+    assert d({**base, "media_type": 2}) != d({**base, "media_type": 2, "track_index": 3})

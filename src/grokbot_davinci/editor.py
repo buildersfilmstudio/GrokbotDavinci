@@ -54,6 +54,9 @@ class EditPolicy:
         return resolved
 
 
+AUDIO_PLACEMENT_EXTENSIONS = {".wav", ".aif", ".aiff", ".mov", ".mp4"}
+
+
 def method(obj, name):
     # name is only supplied by fixed application code below, never by a request.
     function = getattr(obj, name, None)
@@ -208,15 +211,16 @@ class Editor:
                 method(item, "AddVersion")
                 method(item, "LoadVersionByName")
         if a.kind == "append_clip" and a.record_frame is not None:
-            # Finite video-overlay placement, not arbitrary timeline RPC. Never overwrite.
-            if a.track_index > t.GetTrackCount("video"):
-                raise ValueError("target_video_track_missing")
+            # Finite typed placement (video overlay or audio), never overwrite.
+            track_kind = "video" if a.media_type == 1 else "audio"
+            if a.track_index > t.GetTrackCount(track_kind):
+                raise ValueError(f"target_{track_kind}_track_missing")
             if a.record_frame < t.GetStartFrame():
                 raise ValueError("placement_before_timeline_start")
             end = a.record_frame + a.end - a.start
             if end > 100000000:
                 raise ValueError("placement_out_of_bounds")
-            for existing in t.GetItemListInTrack("video", a.track_index) or []:
+            for existing in t.GetItemListInTrack(track_kind, a.track_index) or []:
                 if existing.GetStart() < end and existing.GetEnd() > a.record_frame:
                     raise PermissionError("target_interval_occupied")
             media = next(
@@ -230,21 +234,26 @@ class Editor:
             if not media:
                 raise ValueError("media_not_in_current_bin")
             asset = self.policy.checked_path(media.GetClipProperty("File Path"))
-            # Resolve ignores requested still duration here (native default5s).
-            # Require pre-encoded same-FPS overlay video for verifiable timing.
-            if asset.suffix.lower() not in {".mov", ".mp4"}:
-                raise PermissionError("positioned_overlay_requires_encoded_video")
-            # No implicit retiming: source and timeline frame rates must match.
-            source_fps = float(media.GetClipProperty("FPS"))
-            timeline_fps = float(t.GetSetting("timelineFrameRate"))
-            if (
-                source_fps <= 0
-                or timeline_fps <= 0
-                or not math.isfinite(source_fps)
-                or not math.isfinite(timeline_fps)
-                or abs(source_fps - timeline_fps) > 0.001
-            ):
-                raise ValueError("positioned_media_fps_must_match_timeline")
+            suffix = asset.suffix.lower()
+            if track_kind == "video":
+                # Resolve ignores requested still duration here (native default5s).
+                # Require pre-encoded same-FPS overlay video for verifiable timing.
+                if suffix not in {".mov", ".mp4"}:
+                    raise PermissionError("positioned_overlay_requires_encoded_video")
+            elif suffix not in AUDIO_PLACEMENT_EXTENSIONS:
+                raise PermissionError("positioned_audio_requires_audio_or_av_file")
+            if suffix in {".mov", ".mp4"}:
+                # No implicit retiming: source and timeline frame rates must match.
+                source_fps = float(media.GetClipProperty("FPS"))
+                timeline_fps = float(t.GetSetting("timelineFrameRate"))
+                if (
+                    source_fps <= 0
+                    or timeline_fps <= 0
+                    or not math.isfinite(source_fps)
+                    or not math.isfinite(timeline_fps)
+                    or abs(source_fps - timeline_fps) > 0.001
+                ):
+                    raise ValueError("positioned_media_fps_must_match_timeline")
         if a.kind == "import_media":
             for path in a.paths:
                 if (
@@ -352,7 +361,13 @@ class Editor:
                     raise RuntimeError(
                         "placement_native_readback_mismatch_inspect_copy_no_retry"
                     )
-            return {"clip_ids": [uid(c) for c in result], **placement}
+                expected = ["video" if a.media_type == 1 else "audio", a.track_index]
+                where = method(result[0], "GetTrackTypeAndIndex")()
+                if [str(where[0]), int(where[1])] != expected:
+                    raise RuntimeError(
+                        "placement_native_readback_mismatch_inspect_copy_no_retry"
+                    )
+            return {"clip_ids": [uid(c) for c in result], "media_type": a.media_type, **placement}
         if kind == "transform":
             clip = self.clip(t, a.clip_id)
             values = {

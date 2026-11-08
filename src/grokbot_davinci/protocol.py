@@ -58,3 +58,16 @@ class Inspection(StrictModel):
     clip_id: str | None = Field(
         default=None, max_length=128, pattern=r"^[A-Za-z0-9_:-]+$"
     )
+    # Read-only inventory paging (ignored by other domains).
+    track_type: Literal["video", "audio"] | None = None
+    track_index: int | None = Field(default=None, ge=1, le=128)
+    offset: int = Field(default=0, ge=0, le=1000000)
+    limit: int = Field(default=50, ge=1, le=200)
+    media_offset: int = Field(default=0, ge=0, le=1000000)
+    media_limit: int = Field(default=100, ge=1, le=200)
+
+    @model_validator(mode="after")
+    def paging(self):
+        if (self.track_type is None) != (self.track_index is None):
+            raise ValueError("track_type and track_index must be specified together")
+        return self

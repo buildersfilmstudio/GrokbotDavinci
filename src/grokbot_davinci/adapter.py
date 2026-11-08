@@ -110,37 +110,65 @@ class ResolveAdapter:
         if not t:
             return {"available": False, "project_id": uid(p)}
         if request.domain == "inventory":
+            def page(items, offset, limit):
+                chunk = items[offset : offset + limit]
+                nxt = offset + limit if offset + limit < len(items) else None
+                return chunk, len(items), nxt
+
+            def clip_row(c):
+                return {
+                    "id": uid(c),
+                    "name": self.text(c.GetName()),
+                    "start": c.GetStart(),
+                    "end": c.GetEnd(),
+                }
+
             tracks = []
-            for kind in ("video", "audio"):
-                for index in range(1, min(t.GetTrackCount(kind), 16) + 1):
-                    items = t.GetItemListInTrack(kind, index) or []
-                    tracks.append(
-                        {
-                            "type": kind,
-                            "index": index,
-                            "name": self.text(t.GetTrackName(kind, index)),
-                            "clips": [
-                                {
-                                    "id": uid(c),
-                                    "name": self.text(c.GetName()),
-                                    "start": c.GetStart(),
-                                    "end": c.GetEnd(),
-                                }
-                                for c in items[:50]
-                            ],
-                            "truncated": len(items) > 50,
-                        }
-                    )
+            if request.track_type is not None:
+                selected = []
+                if request.track_index <= t.GetTrackCount(request.track_type):
+                    selected = [(request.track_type, request.track_index)]
+                else:
+                    raise ValueError("track_not_found")
+                offset, limit = request.offset, request.limit
+            else:
+                selected = [
+                    (kind, index)
+                    for kind in ("video", "audio")
+                    for index in range(1, min(t.GetTrackCount(kind), 16) + 1)
+                ]
+                offset, limit = 0, 50
+            for kind, index in selected:
+                items = t.GetItemListInTrack(kind, index) or []
+                chunk, total, nxt = page(items, offset, limit)
+                tracks.append(
+                    {
+                        "type": kind,
+                        "index": index,
+                        "name": self.text(t.GetTrackName(kind, index)),
+                        "clips": [clip_row(c) for c in chunk],
+                        "total": total,
+                        "offset": offset,
+                        "next_offset": nxt,
+                        "truncated": nxt is not None,
+                    }
+                )
             media = p.GetMediaPool().GetCurrentFolder().GetClipList() or []
+            mchunk, mtotal, mnext = page(
+                media, request.media_offset, request.media_limit
+            )
             return {
                 "project_id": uid(p),
                 "timeline_id": uid(t),
                 "tracks": tracks,
                 "media": [
                     {"id": str(c.GetMediaId()), "name": self.text(c.GetName())}
-                    for c in media[:100]
+                    for c in mchunk
                 ],
-                "limits": "16 tracks/type; 50 clips/track; 100 current-bin media entries; output size capped",
+                "media_total": mtotal,
+                "media_offset": request.media_offset,
+                "media_next_offset": mnext,
+                "limits": "default: 16 tracks/type, 50 clips/track; page one track with track_type/track_index/offset/limit (<=200); media_offset/media_limit (<=200); output size capped",
             }
         if request.domain == "audio":
             states = []

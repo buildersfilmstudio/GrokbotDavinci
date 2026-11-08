@@ -63,10 +63,6 @@ class AppendClip(StrictModel):
             raise ValueError("exclusive end must follow start")
         if (self.record_frame is None) != (self.track_index is None):
             raise ValueError("record_frame and track_index must be specified together")
-        if self.record_frame is not None and self.media_type != 1:
-            raise ValueError(
-                "positioned placement is video-only; preserve existing audio"
-            )
         return self
 
 
