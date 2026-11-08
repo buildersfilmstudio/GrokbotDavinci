@@ -255,3 +255,14 @@ test("rapid authorized worker restart is retryable429, expired session remains40
     if(expected===429)assert.equal(response.headers.get("Retry-After"),"5");
   }
 });
+
+test("owner session daily cap returns 429 daily_session_budget_exhausted", async () => {
+  const cfg = { clientToken: "c".repeat(48), workerToken: "w".repeat(48), host: "relay.example", workerId: "peters-mac" };
+  const store: any = { session: async () => { throw Error("daily_session_budget_exhausted"); } };
+  const app = createApp(store, cfg);
+  const r = await app.fetch(new Request("https://relay.example/owner/session", { method: "POST", headers: { authorization: "Bearer " + cfg.clientToken }, body: "{}" }));
+  assert.equal(r.status, 429);
+  assert.match(await r.text(), /daily_session_budget_exhausted/);
+  const bad = await app.fetch(new Request("https://relay.example/owner/session", { method: "POST", headers: { authorization: "Bearer " + cfg.workerToken }, body: "{}" }));
+  assert.equal(bad.status, 401);
+});

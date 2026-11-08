@@ -270,6 +270,11 @@ export function createApp(store: Store, cfg: Config) {
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : "";
+        if (msg === "daily_session_budget_exhausted")
+          return Response.json(
+            { error: "daily_session_budget_exhausted" },
+            { status: 429, headers: { "Retry-After": "3600", "Cache-Control": "no-store" } },
+          );
         if (msg.includes("session"))
           return new Response(
             "Worker session required/expired or session budget exceeded",

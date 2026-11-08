@@ -54,7 +54,7 @@ test("Postgres queue leases, expiry, completion replay, durable budget and sessi
     /expired/,
   );
   await assert.rejects(store.result(id), /expired/);
-  for (let i = 1; i < 2; i++) await store.session();
+  for (let i = 1; i < 6; i++) await store.session();
   await assert.rejects(store.session(), /budget/);
   await db.query("UPDATE gbd_budget SET client_calls=600");
   await assert.rejects(store.clientBudget(), /budget/);

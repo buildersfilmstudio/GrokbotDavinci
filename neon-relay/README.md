@@ -39,7 +39,7 @@ suspend the connector before the free allowance is exhausted. Check the live Fre
 plan and caps; free quota errors are a stop condition, not permission to upgrade.
 
 Mac polling requires a signed 120-minute session, verified **before DB access**.
-Owner-only `/owner/session` reserves at most2 sessions/day (4 worker-hours/day).
+Owner-only `/owner/session` reserves at most6 sessions/day (12 worker-hours/day); cap hits return 429 daily_session_budget_exhausted.
 No automatically refreshed session, public session issuance or background DB
 heartbeat. Expired/invalid worker sessions cannot query Postgres. Worker stops12s
 before expiration, polls at5s, and has no auto-start service. Session issuance and
