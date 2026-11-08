@@ -42,7 +42,7 @@ def test_bridge_exact_snapshot_and_read_only(env):
     path, plan = create()
     before = state.read_bytes()
     result = bridge.inspect_batch({"files": [path.name]})
-    assert result["validity_seconds"] == 300
+    assert result["validity_seconds"] == 1800
     assert result["entries"][0]["digest"] == digest(plan)
     assert result["entries"][0]["raw_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert Plan.model_validate_json(result["entries"][0]["canonical_plan"]) == plan
@@ -120,7 +120,7 @@ def test_batch_store_common_expiry_one_use_restart(env):
     store = ApprovalStore(state); expires = store.approve_batch([p, q]); store.close()
     store = ApprovalStore(state)
     assert set(row[0] for row in store.db.execute("SELECT expires FROM approvals")) == {expires}
-    assert time.time() < expires <= time.time() + 300
+    assert time.time() < expires <= time.time() + 1800
     store.consume(p)
     with pytest.raises(PermissionError): store.consume(p)
     store.consume(q); store.close()
@@ -141,13 +141,13 @@ def test_batch_expired_or_consumed_never_rearmed(env, monkeypatch):
     _, p = create(); _, q = create("two.plan.json")
     store = ApprovalStore(state); store.approve_batch([p, q]); store.consume(p)
     now = time.time()
-    monkeypatch.setattr("grokbot_davinci.approval.time.time", lambda: now + 301)
+    monkeypatch.setattr("grokbot_davinci.approval.time.time", lambda: now + 1801)
     with pytest.raises(PermissionError): store.consume(q)
     with pytest.raises(sqlite3.IntegrityError): store.approve_batch([p, q])
     store.close()
 
 
-@pytest.mark.parametrize("seconds", [0, -1, 301])
+@pytest.mark.parametrize("seconds", [0, -1, 1801])
 def test_batch_cannot_extend_window(env, seconds):
     _, state, _, _, create = env; _, p = create(); store = ApprovalStore(state)
     with pytest.raises(ValueError): store.approve_batch([p], seconds)

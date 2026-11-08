@@ -12,6 +12,8 @@ import stat
 import sys
 
 import rfc8785
+
+from .approval import APPROVAL_MAX_SECONDS, BATCH_MAX_EDITS
 from .adapter import ResolveAdapter
 from .editor import Editor, EditPolicy
 from .edits import Plan, digest
@@ -21,7 +23,7 @@ PLAN_ROOT = BASE / "plans"
 STATE = BASE / "edit-state/approvals.sqlite3"
 PROJECT = "105bdfbc-8845-4706-9fb3-0fd5c95b251b"
 TIMELINE = "91a866b8-bf4f-4356-b1f9-5914b5c34bce"
-MAX_BATCH = 32
+MAX_BATCH = BATCH_MAX_EDITS
 
 
 def private_path(path, directory=False):
@@ -64,7 +66,7 @@ def inspect_batch(request):
         raise ValueError("only_files_request_supported")
     names = request["files"]
     if not isinstance(names, list) or not 1 <= len(names) <= MAX_BATCH or any(not isinstance(n, str) for n in names):
-        raise ValueError("batch_size_must_be_1_to_32")
+        raise ValueError(f"batch_size_must_be_1_to_{MAX_BATCH}")
     if len(set(names)) != len(names):
         raise ValueError("duplicate_plan_filename")
     private_path(BASE, directory=True)
@@ -96,7 +98,7 @@ def inspect_batch(request):
             command_id=plan.command_id, action=plan.action.kind,
             project_name=project.GetName(), timeline_name=timeline.GetName()))
     canonical, key = batch_identity(keys)
-    return dict(version=1, entries=entries, canonical_batch=canonical, batch_digest=key, validity_seconds=300)
+    return dict(version=1, entries=entries, canonical_batch=canonical, batch_digest=key, validity_seconds=APPROVAL_MAX_SECONDS)
 
 
 def main():

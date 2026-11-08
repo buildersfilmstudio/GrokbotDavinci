@@ -12,6 +12,10 @@ import sqlite3
 import time
 from .edits import Plan, digest
 
+# Owner-set ceiling (Peter, 2026-11-08): approvals stay exact-plan, one-use and expiring.
+APPROVAL_MAX_SECONDS = 1800
+BATCH_MAX_EDITS = 256
+
 
 class ApprovalStore:
     def __init__(self, path):
@@ -42,27 +46,27 @@ class ApprovalStore:
                 "ALTER TABLE renders ADD COLUMN started INTEGER NOT NULL DEFAULT 0"
             )
 
-    def approve(self, plan, seconds=300):
+    def approve(self, plan, seconds=APPROVAL_MAX_SECONDS):
         # Existing command digests are never extended or reset.
         self.db.execute(
             "INSERT INTO approvals VALUES(?,?,0)",
-            (digest(plan), time.time() + min(seconds, 300)),
+            (digest(plan), time.time() + min(seconds, APPROVAL_MAX_SECONDS)),
         )
 
-    def approve_batch(self, plans, seconds=300):
+    def approve_batch(self, plans, seconds=APPROVAL_MAX_SECONDS):
         """Atomically approve an explicit finite list; preserve per-digest consumption.
 
         This is a local store primitive, NOT exposed by the preflight command/relay.
         The owner UI must authenticate the exact batch before using this operation.
         """
         plans = list(plans)
-        if not 1 <= len(plans) <= 32:
-            raise ValueError("batch_size_must_be_1_to_32")
+        if not 1 <= len(plans) <= BATCH_MAX_EDITS:
+            raise ValueError(f"batch_size_must_be_1_to_{BATCH_MAX_EDITS}")
         keys = [digest(plan) for plan in plans]
         if len(set(keys)) != len(keys):
             raise ValueError("duplicate_batch_digest")
-        if not 0 < seconds <= 300:
-            raise ValueError("batch_expiry_must_be_1_to_300_seconds")
+        if not 0 < seconds <= APPROVAL_MAX_SECONDS:
+            raise ValueError(f"batch_expiry_must_be_1_to_{APPROVAL_MAX_SECONDS}_seconds")
         expires = time.time() + seconds
         self.db.execute("BEGIN IMMEDIATE")
         try:
