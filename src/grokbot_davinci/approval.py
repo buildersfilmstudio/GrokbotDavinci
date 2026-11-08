@@ -49,6 +49,33 @@ class ApprovalStore:
             (digest(plan), time.time() + min(seconds, 300)),
         )
 
+    def approve_batch(self, plans, seconds=300):
+        """Atomically approve an explicit finite list; preserve per-digest consumption.
+
+        This is a local store primitive, NOT exposed by the preflight command/relay.
+        The owner UI must authenticate the exact batch before using this operation.
+        """
+        plans = list(plans)
+        if not 1 <= len(plans) <= 32:
+            raise ValueError("batch_size_must_be_1_to_32")
+        keys = [digest(plan) for plan in plans]
+        if len(set(keys)) != len(keys):
+            raise ValueError("duplicate_batch_digest")
+        if not 0 < seconds <= 300:
+            raise ValueError("batch_expiry_must_be_1_to_300_seconds")
+        expires = time.time() + seconds
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.executemany(
+                "INSERT INTO approvals(digest,expires,consumed) VALUES(?,?,0)",
+                [(key, expires) for key in keys],
+            )
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        return expires
+
     def consume(self, plan):
         cur = self.db.execute(
             "UPDATE approvals SET consumed=1 WHERE digest=? AND expires>? AND consumed=0",
