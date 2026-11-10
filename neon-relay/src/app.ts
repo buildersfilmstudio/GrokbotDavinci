@@ -18,6 +18,35 @@ export type Config = {
 };
 const eq = (a: string, b: string) =>
   timingSafeEqual(Buffer.from(hash(a), "hex"), Buffer.from(hash(b), "hex"));
+
+const ERROR_TEXT: Record<string, string> = {
+  resolve_unavailable: "Resolve not running",
+  resolve_timeout: "Resolve timed out",
+  worker_offline_or_timeout: "worker offline",
+  worker_session_required: "worker offline",
+  expired_do_not_retry_mutation: "worker offline or timed out",
+  client_disconnected: "client disconnected",
+  invalid_typed_arguments: "invalid arguments",
+  unknown_tool: "unknown tool",
+  exact_digest_confirmation_required: "exact plan confirmation required",
+  worker_operation_failed: "worker operation failed",
+  queue_full: "worker queue is full",
+  payload_too_large: "request too large",
+};
+export function toolErrorText(code: string, tool: string) {
+  const text =
+    ERROR_TEXT[code] ||
+    (code && !code.includes(" ") && /^[a-z0-9_]+$/i.test(code)
+      ? code.replace(/_/g, " ")
+      : code) ||
+    "Operation rejected or failed";
+  if (tool === "execute_edit")
+    return (
+      text +
+      "; mutation may be partial. Inspect working copy; never automatically retry."
+    );
+  return text;
+}
 export function createApp(store: Store, cfg: Config) {
   if (
     cfg.clientToken.length < 40 ||
@@ -112,8 +141,7 @@ export function createApp(store: Store, cfg: Config) {
           );
         }
         if (worker) {
-          // Session expiry is checked cryptographically before touching the DB.
-          const s = session(req.headers.get("x-worker-session") ?? "");
+          // Worker bearer token already verified. No time-limited session is required.
           const data = await body(req);
           if (path === "/worker/claim") {
             const v = z
@@ -121,7 +149,7 @@ export function createApp(store: Store, cfg: Config) {
               .strict()
               .parse(data);
             void v;
-            return Response.json({ job: await store.claim(s.id) });
+            return Response.json({ job: await store.claim(cfg.workerId) });
           }
           const match = path.match(
             /^\/worker\/jobs\/([0-9a-f-]{36})\/complete$/,
@@ -149,7 +177,7 @@ export function createApp(store: Store, cfg: Config) {
         // Every authenticated MCP request gets a durable quota, including initialize/list.
         await store.clientBudget();
         const server = new Server(
-          { name: "grokbot-davinci-neon", version: "0.6.0" },
+          { name: "grokbot-davinci-neon", version: "0.7.0" },
           { capabilities: { tools: {} } },
         );
         async function query(op: string, payload = {}) {
@@ -159,7 +187,12 @@ export function createApp(store: Store, cfg: Config) {
             if (req.signal.aborted) throw Error("client_disconnected");
             const out = await store.result(id);
             if (out) {
-              if (!out.ok) throw Error("worker_operation_failed");
+              if (!out.ok) {
+                const err = (out.result as { error?: unknown } | undefined)?.error;
+                throw Error(
+                  typeof err === "string" && err ? err : "worker_operation_failed",
+                );
+              }
               return {
                 content: [
                   { type: "text" as const, text: JSON.stringify(out.result) },
@@ -239,13 +272,14 @@ export function createApp(store: Store, cfg: Config) {
             if (args.confirmation !== "EXECUTE " + key)
               throw Error("exact_digest_confirmation_required");
             return await query("edit", plan);
-          } catch {
+          } catch (err) {
+            const raw = err instanceof Error ? err.message : "";
             return {
               isError: true,
               content: [
                 {
                   type: "text" as const,
-                  text: "Operation rejected or failed; mutation may be partial. Inspect working copy; never automatically retry.",
+                  text: toolErrorText(raw, request.params.name),
                 },
               ],
             };

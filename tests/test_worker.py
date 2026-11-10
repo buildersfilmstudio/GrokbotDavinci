@@ -185,3 +185,47 @@ def test_only_project_backup_copy_gets_bounded_extension(
         )
         assert worker.run_once()
     assert calls == [expected]
+
+
+def test_worker_stops_when_resolve_closes():
+    from grokbot_davinci.worker import run_while_resolve_open
+
+    class Fake:
+        calls = 0
+
+        def run_once(self):
+            self.calls += 1
+            return False
+
+    ticks = [True, True, True, False]
+    slept = []
+    worker = Fake()
+    run_while_resolve_open(worker, is_running=lambda: ticks.pop(0), sleep=slept.append)
+    assert worker.calls == 2 and slept == [5, 5]
+
+
+def test_worker_does_not_poll_when_resolve_is_closed():
+    from grokbot_davinci.worker import run_while_resolve_open
+
+    class Fake:
+        def run_once(self):
+            raise AssertionError("must not poll the relay")
+
+    run_while_resolve_open(Fake(), is_running=lambda: False, sleep=lambda _: None)
+
+
+def test_known_resolve_errors_are_not_swallowed(monkeypatch):
+    from unittest.mock import Mock
+    from grokbot_davinci import worker as module
+    from grokbot_davinci.editor import EditPolicy
+
+    class Boom:
+        @classmethod
+        def connect(cls):
+            raise RuntimeError("resolve_unavailable")
+
+    monkeypatch.setattr(module, "ResolveAdapter", Boom)
+    sender = Mock()
+    module._read("version", sender, {}, EditPolicy())
+    result = sender.send.call_args.args[0]
+    assert result["ok"] is False and result["result"]["error"] == "resolve_unavailable"

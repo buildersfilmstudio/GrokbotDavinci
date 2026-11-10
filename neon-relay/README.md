@@ -38,14 +38,11 @@ at creation: 1,296,000 endpoint-active seconds (360h, at fixed0.25CU =90CUh),
 suspend the connector before the free allowance is exhausted. Check the live Free
 plan and caps; free quota errors are a stop condition, not permission to upgrade.
 
-Mac polling requires a signed 120-minute session, verified **before DB access**.
-Owner-only `/owner/session` reserves at most6 sessions/day (12 worker-hours/day); cap hits return 429 daily_session_budget_exhausted.
-No automatically refreshed session, public session issuance or background DB
-heartbeat. Expired/invalid worker sessions cannot query Postgres. Worker stops12s
-before expiration, polls at5s, and has no auto-start service. Session issuance and
-DB job state survive isolate restarts; quotas/leases are shared across isolates.
-Owner may open a new session with `scripts/open_neon_session.py` on the trusted box,
-then securely transfer that session file to the Mac. Never paste grants into chat.
+The worker authenticates with the worker bearer token only. There is no time-limited
+session and no renewal step. `/owner/session` remains as a legacy endpoint and is
+not required. The worker polls only while DaVinci Resolve is running and idles
+when Resolve quits. Job state survives isolate restarts; quotas/leases are shared
+across isolates.
 
 At maximum intended4h/day: about89,280 idle polls/month (31 days), plus <=18,600
 MCP requests and small completion traffic—well below1M invocations. Thirty-minute

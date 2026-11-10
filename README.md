@@ -25,8 +25,10 @@ relay. The live HTTPS SDK initialization and discovery now verify all **seven to
 including `prepare_edit` and `execute_edit` with the same 14 typed actions as Python.
 Version/project/timeline reads were live-tested through the outbound Mac worker.
 Invalid/missing bearer credentials return401. Discovery is not an editing roundtrip.
-Worker sessions expire after30minutes; no always-on polling or Tailscale required.
-Existing connected clients may need tool discovery refreshed, not a new endpoint.
+The worker stays connected while DaVinci Resolve is running and stops polling when
+Resolve quits. A LaunchAgent starts it again when Resolve reopens. No two-hour
+renewal is required. Existing connected clients may need tool discovery refreshed,
+not a new endpoint.
 
 ## Implemented tools (v0.4, both relays)
 
@@ -200,9 +202,9 @@ export RESOLVE_SCRIPT_LIB='/Applications/DaVinci Resolve/DaVinci Resolve.app/Con
 ```
 
 Keep clocks synchronized (TTL verification uses wall-clock timestamps). Worker polls
-once per second while idle, with 5-second backoff after transport errors. Stop it
-with Ctrl-C. It is **not auto-installed as a login service**; a reviewed LaunchAgent
-can be added later. It does not depend on or change any older Tailscale setup.
+once per second while idle, with 5-second backoff after transport errors. It runs under a LaunchAgent that starts the worker when DaVinci Resolve is open
+and stops it when Resolve quits. You can also run the worker in the foreground
+and stop it with Ctrl-C. It does not depend on or change any older Tailscale setup.
 
 Native API calls run in a spawned child with an 8-second maximum; timed-out children
 are terminated, not retried. A timed-out job is never requeued. This is deliberately

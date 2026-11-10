@@ -3,6 +3,8 @@
 import argparse
 import json
 import multiprocessing
+import shutil
+import subprocess
 import os
 import stat
 from pathlib import Path
@@ -57,12 +59,20 @@ def _read(operation, sender, payload, policy):
         if len(encoded) > MAX_RESULT:
             raise ValueError("too_large")
         sender.send(dict(ok=True, result=result))
-    except Exception:
+    except Exception as exc:
+        code = str(exc)
+        if code not in {
+            "resolve_unavailable",
+            "edits_disabled",
+            "too_large",
+            "unsupported_operation",
+        }:
+            code = "operation_failed"
         sender.send(
             dict(
                 ok=False,
                 result={
-                    "error": "operation_failed",
+                    "error": code,
                     "mutation_outcome": "unknown_or_partial_do_not_retry"
                     if operation == "edit"
                     else "not_applicable",
@@ -113,6 +123,53 @@ def read_bounded(operation, timeout, payload=None, policy=None):
         if process.is_alive():
             process.kill()
             process.join()
+
+
+
+def resolve_process_running():
+    """True when DaVinci Resolve itself is running, not the Connector or Review apps."""
+    pgrep = shutil.which("pgrep")
+    if not pgrep:
+        return False
+    try:
+        exact = subprocess.run(
+            [pgrep, "-x", "Resolve"], capture_output=True, timeout=2
+        )
+        if exact.returncode == 0:
+            return True
+        path = subprocess.run(
+            [pgrep, "-f", "/Applications/DaVinci Resolve/DaVinci Resolve.app"],
+            capture_output=True,
+            timeout=2,
+        )
+        return path.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def run_while_resolve_open(worker, is_running=resolve_process_running, sleep=time.sleep):
+    """Poll the relay only while Resolve is running; return when it quits."""
+    if not is_running():
+        print("Resolve is not running; worker stopping.", flush=True)
+        return
+    while is_running():
+        try:
+            worker.run_once()
+            sleep(5)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403):
+                raise SystemExit(
+                    "Worker authorization rejected; check provisioning"
+                ) from None
+            print("Relay rejected request; retrying in 5 seconds", flush=True)
+            sleep(5)
+        except (httpx.TransportError, ValueError):
+            print(
+                "Relay unavailable or invalid job; retrying in 5 seconds",
+                flush=True,
+            )
+            sleep(5)
+    print("Resolve closed; worker stopping.", flush=True)
 
 
 class Worker:
@@ -187,7 +244,7 @@ def main():
     parser.add_argument("--worker-id", default="peters-mac")
     parser.add_argument(
         "--session-file",
-        help="Private signed Neon session JSON; worker stops before expiry",
+        help="Ignored; kept so older launchers do not fail. Sessions no longer expire.",
     )
     parser.add_argument(
         "--allow-edits",
@@ -225,16 +282,11 @@ def main():
     if not 32 <= len(token) <= 256:
         raise SystemExit("Invalid worker token")
     headers = {"Authorization": "Bearer " + token}
-    expires_at = None
     if args.session_file:
-        session_path = Path(args.session_file)
-        if session_path.is_symlink() or session_path.stat().st_mode & 0o077:
-            raise SystemExit("Session file must be private and not a symlink")
-        grant = json.loads(session_path.read_text())
-        expires_at = float(grant["expires_at"])
-        if not time.time() + 12 < expires_at <= time.time() + 7201:
-            raise SystemExit("Session expired or invalid")
-        headers["X-Worker-Session"] = grant["session"]
+        print(
+            "Ignoring --session-file; the worker no longer uses a time-limited session.",
+            flush=True,
+        )
     with httpx.Client(
         base_url=url,
         headers=headers,
@@ -242,21 +294,4 @@ def main():
         follow_redirects=False,
         trust_env=False,
     ) as client:
-        worker = Worker(client, args.worker_id, policy=policy)
-        while expires_at is None or time.time() + 12 < expires_at:
-            try:
-                worker.run_once()
-                time.sleep(5)
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code in (401, 403):
-                    raise SystemExit(
-                        "Worker authorization rejected; check provisioning"
-                    ) from None
-                print("Relay rejected request; retrying in 5 seconds", flush=True)
-                time.sleep(5)
-            except (httpx.TransportError, ValueError):
-                print(
-                    "Relay unavailable or invalid job; retrying in 5 seconds",
-                    flush=True,
-                )
-                time.sleep(5)
+        run_while_resolve_open(Worker(client, args.worker_id, policy=policy))

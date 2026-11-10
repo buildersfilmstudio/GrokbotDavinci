@@ -44,26 +44,28 @@ test("unauthenticated/wrong host/origin cannot reach DB or parse body", async ()
   r.headers.set("Origin", "https://evil.example");
   assert.equal((await app.fetch(r)).status, 403);
 });
-test("worker session signature required before database", async () => {
-  const app = createApp(
-    new Proxy(
-      {},
-      {
-        get() {
-          throw Error("DB must not be used");
-        },
+test("worker routes require the worker token and do not use a session header", async () => {
+  const store = new Proxy(
+    {},
+    {
+      get() {
+        throw Error("DB must not be used");
       },
-    ) as Store,
+    },
+  ) as Store;
+  const app = createApp(store, cfg);
+  assert.equal(
+    (await app.fetch(req("/worker/claim", cfg.clientToken, { worker_id: "peters-mac" }))).status,
+    401,
+  );
+  let claimed = 0;
+  const live = createApp(
+    { claim: async () => { claimed++; return null; } } as unknown as Store,
     cfg,
   );
-  assert.equal(
-    (
-      await app.fetch(
-        req("/worker/claim", cfg.workerToken, { worker_id: "peters-mac" }),
-      )
-    ).status,
-    403,
-  );
+  const r = await live.fetch(req("/worker/claim", cfg.workerToken, { worker_id: "peters-mac" }));
+  assert.equal(r.status, 200);
+  assert.equal(claimed, 1);
 });
 test("SDK initialization and read-only tools list, durable quota", async () => {
   let calls = 0;
@@ -125,7 +127,7 @@ test("SDK tool returns actual worker result and errors honestly", async () => {
   assert.deepEqual(ops, ["version"]);
   assert.equal(JSON.parse(v.result.content[0].text).version, "21");
 });
-test("session signed grant and strict worker id", async () => {
+test("legacy owner session endpoint still works but is not required to claim", async () => {
   let claims = 0;
   const app = createApp(
     {
@@ -141,13 +143,14 @@ test("session signed grant and strict worker id", async () => {
     cfg,
   );
   const grant: any = await (await app.fetch(req("/owner/session"))).json();
-  const r = req("/worker/claim", cfg.workerToken, { worker_id: "peters-mac" });
-  r.headers.set("x-worker-session", grant.session);
-  assert.equal((await app.fetch(r)).status, 200);
+  assert.ok(grant.session);
+  assert.equal((await app.fetch(req("/worker/claim", cfg.workerToken, { worker_id: "peters-mac" }))).status, 200);
   assert.equal(claims, 1);
-  r.headers.set("x-worker-session", grant.session + "x");
-  assert.equal((await app.fetch(r)).status, 403);
-  assert.equal(claims, 1);
+  // A stale session header must not block a token-authenticated worker.
+  const stale = req("/worker/claim", cfg.workerToken, { worker_id: "peters-mac" });
+  stale.headers.set("x-worker-session", "invalid");
+  assert.equal((await app.fetch(stale)).status, 200);
+  assert.equal(claims, 2);
 });
 
 test("Python and Node RFC8785 digests agree for defaults, decimals and Unicode", async () => {
@@ -246,14 +249,11 @@ test("typed prepare and exact-confirm execute preserve plan and failure status",
 });
 
 
-test("rapid authorized worker restart is retryable429, expired session remains403", async () => {
-  for (const [reason, expected] of [["poll_too_fast",429],["session_expired",403]] as const) {
-    const app = createApp({session:async()=>({id:"12345678-1234-4234-8234-123456789abc",expires_at:Date.now()/1000+100}),claim:async()=>{throw Error(reason)}} as unknown as Store,cfg);
-    const grant:any=await (await app.fetch(req("/owner/session"))).json();
-    const request=req("/worker/claim",cfg.workerToken,{worker_id:"peters-mac"});request.headers.set("x-worker-session",grant.session);
-    const response=await app.fetch(request);assert.equal(response.status,expected);
-    if(expected===429)assert.equal(response.headers.get("Retry-After"),"5");
-  }
+test("rapid authorized worker restart is retryable429", async () => {
+  const app = createApp({claim:async()=>{throw Error("poll_too_fast")}} as unknown as Store,cfg);
+  const request=req("/worker/claim",cfg.workerToken,{worker_id:"peters-mac"});
+  const response=await app.fetch(request);assert.equal(response.status,429);
+  assert.equal(response.headers.get("Retry-After"),"5");
 });
 
 test("owner session daily cap returns 429 daily_session_budget_exhausted", async () => {
@@ -265,4 +265,32 @@ test("owner session daily cap returns 429 daily_session_budget_exhausted", async
   assert.match(await r.text(), /daily_session_budget_exhausted/);
   const bad = await app.fetch(new Request("https://relay.example/owner/session", { method: "POST", headers: { authorization: "Bearer " + cfg.workerToken }, body: "{}" }));
   assert.equal(bad.status, 401);
+});
+
+test("read tool errors report the real cause instead of a mutation message", async () => {
+  const { toolErrorText } = await import("../src/app.js");
+  assert.equal(toolErrorText("resolve_unavailable", "resolve_version"), "Resolve not running");
+  assert.equal(toolErrorText("worker_offline_or_timeout", "current_project"), "worker offline");
+  assert.match(toolErrorText("resolve_unavailable", "execute_edit"), /Resolve not running/);
+  assert.match(toolErrorText("resolve_unavailable", "execute_edit"), /mutation may be partial/);
+  const app = createApp(
+    {
+      clientBudget: async () => {},
+      enqueue: async () => "job",
+      result: async () => ({ ok: false, result: { error: "resolve_unavailable" } }),
+    } as unknown as Store,
+    cfg,
+  );
+  const r = await app.fetch(
+    req("/mcp", cfg.clientToken, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "current_project", arguments: {} },
+    }),
+  );
+  const body: any = await r.json();
+  assert.equal(body.result.isError, true);
+  assert.equal(body.result.content[0].text, "Resolve not running");
+  assert.doesNotMatch(body.result.content[0].text, /mutation may be partial/);
 });

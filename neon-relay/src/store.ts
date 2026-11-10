@@ -64,12 +64,6 @@ export class Store {
       throw Error("payload_too_large");
     return this.tx(async (c) => {
       const {
-        rows: [s],
-      } = await c.query(
-        "SELECT id FROM gbd_sessions WHERE expires_at>extract(epoch from now()) LIMIT 1",
-      );
-      if (!s) throw Error("worker_session_required");
-      const {
         rows: [n],
       } = await c.query(
         "SELECT count(*)::int AS n FROM gbd_jobs WHERE expires_at>extract(epoch from now()) AND done=false",
@@ -87,20 +81,17 @@ export class Store {
       return id;
     });
   }
-  async claim(session: string) {
+  async claim(workerId: string) {
     return this.tx(async (c) => {
-      const admission = await c.query(
-        "UPDATE gbd_sessions SET last_claim=extract(epoch from now()) WHERE id=$1 AND expires_at>extract(epoch from now()) AND last_claim<extract(epoch from now())-4 RETURNING id",
-        [session],
+      await c.query(
+        "INSERT INTO gbd_workers(id, last_claim) VALUES($1, 0) ON CONFLICT (id) DO NOTHING",
+        [workerId],
       );
-      if (!admission.rowCount) {
-        const { rows: [active] } = await c.query(
-          "SELECT id FROM gbd_sessions WHERE id=$1 AND expires_at>extract(epoch from now())",
-          [session],
-        );
-        if (active) throw Error("poll_too_fast");
-        throw Error("session_expired");
-      }
+      const admission = await c.query(
+        "UPDATE gbd_workers SET last_claim=extract(epoch from now()) WHERE id=$1 AND last_claim<extract(epoch from now())-4 RETURNING id",
+        [workerId],
+      );
+      if (!admission.rowCount) throw Error("poll_too_fast");
       const lease = randomBytes(32).toString("base64url");
       const {
         rows: [j],
