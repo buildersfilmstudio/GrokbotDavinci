@@ -42,7 +42,7 @@ def test_bridge_exact_snapshot_and_read_only(env):
     path, plan = create()
     before = state.read_bytes()
     result = bridge.inspect_batch({"files": [path.name]})
-    assert result["validity_seconds"] == 1800
+    assert result["approval_required"] is False
     assert result["entries"][0]["digest"] == digest(plan)
     assert result["entries"][0]["raw_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert Plan.model_validate_json(result["entries"][0]["canonical_plan"]) == plan
@@ -95,11 +95,12 @@ def test_bridge_duplicate_names_and_digests(env):
     with pytest.raises(ValueError): bridge.inspect_batch({"files": [path.name, other.name]})
 
 
-def test_bridge_refuses_existing_digest(env):
+def test_bridge_allows_review_when_legacy_approval_row_exists(env):
     _, state, _, _, create = env
     path, plan = create(); store = ApprovalStore(state); store.approve(plan); store.close()
-    with pytest.raises(PermissionError, match="never_rearm"):
-        bridge.inspect_batch({"files": [path.name]})
+    result = bridge.inspect_batch({"files": [path.name]})
+    assert result["approval_required"] is False
+    assert result["entries"][0]["digest"] == digest(plan)
 
 
 def test_bridge_missing_copy(env):

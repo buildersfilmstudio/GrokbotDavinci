@@ -3,8 +3,10 @@
 This is a single-tenant, read-only-by-default preview. Do not deploy it as a general-purpose
 remote-control service. No Mac inbound ports, arbitrary Python, shell commands,
 generic file access are provided. Mutations require the explicit worker flag,
-strict typed plan, matching working-copy scope and single-use Mac-local approval.
-Never automatically approve plans delivered over the relay.
+strict typed plan, and matching working-copy scope. The original/pinned timeline
+stays protected. Every executed edit is written to a local log. There is no native
+undo. A stolen client token can request allowed edits on registered working copies
+while the worker is running with --allow-edits.
 
 Use HTTPS ingress with rate/connection/request-size limits and private token
 provisioning. Do not paste credentials, worker lease values, project names or

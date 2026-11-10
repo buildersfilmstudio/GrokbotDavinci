@@ -13,7 +13,7 @@ import sys
 
 import rfc8785
 
-from .approval import APPROVAL_MAX_SECONDS, BATCH_MAX_EDITS
+from .approval import BATCH_MAX_EDITS
 from .adapter import ResolveAdapter
 from .editor import Editor, EditPolicy
 from .edits import Plan, digest
@@ -84,8 +84,6 @@ def inspect_batch(request):
         for _, plan, _ in prepared:
             if not connection.execute("SELECT 1 FROM copies WHERE project=? AND timeline=?", (plan.project_id, plan.timeline_id)).fetchone():
                 raise PermissionError("only_connector_working_copies_can_be_edited")
-            if connection.execute("SELECT 1 FROM approvals WHERE digest=?", (digest(plan),)).fetchone():
-                raise PermissionError("approval_digest_already_exists_never_rearm")
     finally:
         connection.close()
     policy = EditPolicy(True, str(STATE), (str(Path.home() / "Desktop/Everblog"),), (str(BASE / "relink-backups"),))
@@ -100,7 +98,7 @@ def inspect_batch(request):
             command_id=plan.command_id, action=plan.action.kind,
             project_name=project.GetName(), timeline_name=timeline.GetName()))
     canonical, key = batch_identity(keys)
-    return dict(version=1, entries=entries, canonical_batch=canonical, batch_digest=key, validity_seconds=APPROVAL_MAX_SECONDS)
+    return dict(version=1, entries=entries, canonical_batch=canonical, batch_digest=key, approval_required=False)
 
 
 def main():

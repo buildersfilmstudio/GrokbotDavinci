@@ -34,9 +34,11 @@ Seven MCP tools: `resolve_version`, `current_project`, `current_timeline`,
 `current_media_bin`, `inspect_resolve`, `prepare_edit`, and `execute_edit`.
 The first five only inspect. `inspect_resolve` accepts capabilities, inventory,
 audio, fusion or render domains, providing stable IDs for scoped edits.
-`prepare_edit` validates and returns a command plan/digest; it does not execute
-or approve anything. `execute_edit` queues only that exact plan after explicit
-`EXECUTE <digest>` confirmation. The Mac independently requires a local approval.
+`prepare_edit` validates and returns a command plan/digest; it does not execute.
+`execute_edit` queues only that exact plan after machine `EXECUTE <digest>`
+confirmation. Human approval (Touch ID, Review app, or typed APPROVE codes) is
+not required. Edits still apply only to a registered working-copy timeline; the
+original stays protected. Every attempt is written to a local edit log.
 
 ### Capability matrix
 
@@ -218,35 +220,31 @@ with these additional flags (roots must be existing absolute local directories):
 --output-root /Users/yourname/Movies/Exports
 ```
 
-1. Inspect stable project/timeline IDs. Prepare a `copy_timeline` command first.
-2. Save the exact returned `plan` JSON in a local plan file; inspect it on the Mac.
-3. On that Mac run:
+The state file holds the working-copy registry and a durable edit log. Human
+approval is not required.
 
-```sh
-/path/to/venv/bin/grokbot-davinci-approve \
-  --state /private/owner-only/resolve-approval.sqlite3 \
-  --plan-file /private/owner-only/plan.json
-```
+1. Inspect stable project/timeline IDs. Prepare and execute a `copy_timeline` command first.
+2. Call `execute_edit` with the exact returned `plan` and `confirmation: EXECUTE <digest>`.
+   That confirmation is a machine exact-plan bind, not a person typing a code or using Touch ID.
+3. Subsequent commands must target the locally registered working-copy ID. The original
+   or pinned timeline cannot be edited. There is no native undo; switch back to the
+   original timeline to recover. Each attempt is logged in the state database
+   (`edit_log`), including failures, with the plan and result (including new
+   working-copy IDs when a copy is created).
 
-Type the displayed literal `APPROVE <digest>` only after checking the full plan.
-An approval lasts at most 30 minutes (1800 seconds); a batch holds up to 2000 edits, is consumed atomically before mutation, and
-cannot be reissued for that command. Never grant approvals from relay requests
-automatically. There is no network approval endpoint.
-4. Call `execute_edit` with the same plan and `confirmation: EXECUTE <digest>`.
-5. Subsequent commands must target the locally registered working-copy ID, and
-require their own new plan, local approval and execute confirmation.
-
-A stolen client/relay credential alone cannot approve edits. Approvals bind the
-whole payload, command UUID, project and timeline. Expiry, partial failure, child
-termination or lost responses **never** automatically rearm/retry a mutation.
-`unknown_or_partial_do_not_retry` means inspect the working copy manually; a fresh
-command is a new authorized change, not a recovery guarantee. Results explicitly
-say `api_reported_applied` with `independent_verification: false`; success booleans
-are not proof of visual/audible correctness.
+The optional Grokbot Resolve Review app and `grokbot-davinci-approve` CLI are not
+part of the execute path. A stolen client token can request allowed typed edits
+on registered working copies while this worker is running. Expiry, partial
+failure, child termination or lost responses **never** automatically retry a
+mutation. `unknown_or_partial_do_not_retry` means inspect the working copy
+manually; a fresh execute of the same plan is a new change and is logged
+separately. Results explicitly say `api_reported_applied` with
+`independent_verification: false`; success booleans are not proof of
+visual/audible correctness.
 
 **Protection limits:** timeline duplication is not a full project backup. Shared
 media-pool imports, Fairlight/native linked resources and project render settings
-can affect shared project state; approved operations do not rewrite source media.
+can affect shared project state; these operations do not rewrite source media.
 Use an expendable project copy for initial testing and independently back up work.
 Native Resolve plugins, fonts, presets, existing render settings and local filesystem
 are trusted. No atomic rollback is promised. Canonical root validation cannot defeat
@@ -302,14 +300,16 @@ non-requeue, duplicate/conflicting completions, queue/result limits, closed API
 allowlist, wrong Host/Origin, oversized requests, read-only adapter mocks, worker
 receipt-only retries, invalid/expired jobs, and a real SDK client initialize → list
 tools → read → offline error through an in-process ASGI transport and mock worker.
-Mutation tests additionally cover every action kind, scoped working copies, local
-approval consumption/expiry/replay across restart, denied paths/nodes/code, Fusion
+Mutation tests additionally cover every action kind, scoped working copies, the local
+edit log, denied paths/nodes/code, Fusion
 keyframes/connections, audio version gates, render ownership/start-once and actual
 SDK prepare → confirmation → local-approved mock edit over ASGI.
 They do not require Resolve, a paid host or Tailscale.
 
 **Deployment/native status:** the dedicated authenticated Neon HTTPS service and
-bounded outbound macOS worker have been exercised together. This does not imply
+bounded outbound macOS worker have been exercised together. Live Neon tool text may
+still mention local approval until that function is redeployed; the Mac worker is
+what enforces (or no longer enforces) the human gate. This does not imply
 production-load validation or live verification of every action. Feature-specific
 native results are recorded below; CI mocks are not native integration evidence.
 CI covers Python 3.12/3.13/3.14; local execution is not implied for every platform.

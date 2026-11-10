@@ -146,6 +146,7 @@ class Editor:
         p, t = self.scope(plan)
         action = plan.action
         store = ApprovalStore(self.policy.state)
+        log_id = None
         try:
             if action.kind == "relink_media":
                 from .relink import require_backup
@@ -154,16 +155,30 @@ class Editor:
             elif action.kind not in ("copy_timeline", "copy_project"):
                 store.require_copy(plan.project_id, plan.timeline_id)
             self.preflight(p, t, action)
-            # Atomic durable consumption BEFORE first mutation. Errors never rearm it.
-            store.consume(plan)
-            # Scope check again immediately before modifying; Resolve itself is not transactional.
+            # Record the attempt before mutation. Human approval is not required.
+            # Scope is re-checked immediately before modifying; Resolve is not transactional.
+            log_id = store.log_start(plan)
             p, t = self.scope(plan)
-            result = self.apply(p, t, action, plan, store)
-            return {
+            try:
+                result = self.apply(p, t, action, plan, store)
+            except Exception as exc:
+                store.log_finish(
+                    log_id,
+                    "failed",
+                    {
+                        "error": type(exc).__name__,
+                        "detail": str(exc)[:500],
+                        "original_timeline_untouched": True,
+                    },
+                )
+                raise
+            payload = {
                 "status": "api_reported_applied",
                 "independent_verification": False,
                 **result,
             }
+            store.log_finish(log_id, "api_reported_applied", payload)
+            return payload
         finally:
             store.close()
 

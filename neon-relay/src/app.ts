@@ -211,7 +211,7 @@ export function createApp(store: Store, cfg: Config) {
           {
             name: "execute_edit",
             description:
-              "Queue exact prepared plan with EXECUTE <digest> confirmation. Every mutation additionally requires one-use Mac-local approval and working-copy scope. No automatic retries after partial/unknown result.",
+              "Queue exact prepared plan with EXECUTE <digest> confirmation (machine exact-plan bind). Human approval is not required. Mutations still require working-copy scope. No automatic retries after partial/unknown result.",
             inputSchema: schemas.execution,
           },
         ];
@@ -245,7 +245,7 @@ export function createApp(store: Store, cfg: Config) {
               content: [
                 {
                   type: "text" as const,
-                  text: "Operation rejected or failed; mutation may be partial. Inspect working copy; never automatically retry or rearm approval.",
+                  text: "Operation rejected or failed; mutation may be partial. Inspect working copy; never automatically retry.",
                 },
               ],
             };

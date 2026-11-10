@@ -221,8 +221,11 @@ def env(tmp_path):
 
 def run(env, action):
     plan = make_plan("project", "copy", ACTION.validate_python(action))
-    env["store"].approve(plan)
     return env["editor"].execute(plan), plan
+
+
+def logged_statuses(env):
+    return [row[0] for row in env["store"].db.execute("SELECT status FROM edit_log ORDER BY id")]
 
 
 @pytest.mark.parametrize(
@@ -269,8 +272,9 @@ def run(env, action):
 def test_each_documented_edit_dispatch_and_replay(env, action):
     result, plan = run(env, action)
     assert result["status"] == "api_reported_applied"
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env)[-1] == "api_reported_applied"
+    rows = env["store"].recent_edits()
+    assert rows[0][2] == plan.command_id and rows[0][5] == plan.action.kind
 
 
 def test_import_lut_and_render_paths(env):
@@ -367,21 +371,19 @@ def test_worker_default_readonly_rejects_edit_without_api_call():
     )
 
 
-def test_scope_missing_approval_and_disabled_policy(env):
+def test_scope_disabled_policy_and_project_change(env):
     plan = make_plan(
         "project",
         "copy",
         ACTION.validate_python({"kind": "marker", "frame": 1, "name": "note"}),
     )
-    with pytest.raises(PermissionError, match="approval"):
-        env["editor"].execute(plan)
-    env["store"].approve(plan)
     with pytest.raises(PermissionError, match="disabled"):
         Editor(env["r"], EditPolicy()).execute(plan)
     env["p"].GetUniqueId.return_value = "other"
     with pytest.raises(PermissionError, match="project_changed"):
         env["editor"].execute(plan)
     env["t"].AddMarker.assert_not_called()
+    assert logged_statuses(env) == []
 
 
 def test_only_working_copies_mutate(env):
@@ -391,13 +393,13 @@ def test_only_working_copies_mutate(env):
         "original",
         ACTION.validate_python({"kind": "marker", "frame": 1, "name": "note"}),
     )
-    env["store"].approve(plan)
     with pytest.raises(PermissionError, match="working_copies"):
         env["editor"].execute(plan)
     env["t"].AddMarker.assert_not_called()
+    assert logged_statuses(env) == []
 
 
-def test_failed_native_edit_consumes_approval(env):
+def test_failed_native_edit_is_logged_and_may_be_retried(env):
     env["clip"].SetProperty.side_effect = None
     env["clip"].SetProperty.return_value = False
     plan = make_plan(
@@ -405,12 +407,13 @@ def test_failed_native_edit_consumes_approval(env):
         "copy",
         ACTION.validate_python({"kind": "transform", "clip_id": "clip1"}),
     )
-    env["store"].approve(plan)
     with pytest.raises(RuntimeError):
         env["editor"].execute(plan)
-    with pytest.raises(PermissionError, match="consumed"):
+    assert logged_statuses(env) == ["failed"]
+    with pytest.raises(RuntimeError):
         env["editor"].execute(plan)
-    assert env["clip"].SetProperty.call_count == 1
+    assert env["clip"].SetProperty.call_count == 2
+    assert logged_statuses(env) == ["failed", "failed"]
 
 
 def test_version_gates_and_unavailable_api(env):
@@ -446,26 +449,18 @@ def test_path_escape_and_symlink_and_script_imports(env, tmp_path):
         run(env, {"kind": "import_media", "paths": [str(bad)]})
 
 
-def test_local_approval_expiry_and_persistence(env):
-    plan = make_plan(
-        "project",
-        "copy",
-        ACTION.validate_python({"kind": "marker", "frame": 1, "name": "note"}),
-    )
-    env["store"].approve(plan, seconds=-1)
-    with pytest.raises(PermissionError):
-        env["editor"].execute(plan)
-    another = make_plan(
-        "project",
-        "copy",
-        ACTION.validate_python({"kind": "marker", "frame": 2, "name": "other"}),
-    )
-    env["store"].approve(another)
-    env["store"].consume(another)
+def test_edit_log_persists_across_reopen(env):
+    result, plan = run(env, {"kind": "marker", "frame": 1, "name": "note"})
+    assert result["status"] == "api_reported_applied"
+    env["store"].close()
     reopened = ApprovalStore(env["policy"].state)
-    with pytest.raises(PermissionError):
-        reopened.consume(another)
+    rows = reopened.recent_edits()
+    assert len(rows) == 1
+    assert rows[0][2] == plan.command_id
+    assert rows[0][7] == "api_reported_applied"
+    assert plan.timeline_id in rows[0][6]
     reopened.close()
+    env["store"] = ApprovalStore(env["policy"].state)
 
 
 @pytest.mark.parametrize(
@@ -530,7 +525,7 @@ def test_plan_digest_bound_to_command_and_payload():
 
 
 @pytest.mark.asyncio
-async def test_mcp_prepare_confirm_local_approve_execute_and_replay(env, tmp_path):
+async def test_mcp_prepare_confirm_execute_without_human_approval(env, tmp_path):
     import asyncio
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -565,14 +560,14 @@ async def test_mcp_prepare_confirm_local_approve_execute_and_replay(env, tmp_pat
                     response = json.loads(prepared.content[0].text)
                     plan = Plan.model_validate(response["plan"])
                     assert response["digest"] == digest(plan)
-                    # Preparing cannot mutate or grant an approval.
+                    assert response.get("local_approval_required") is False
+                    # Preparing cannot mutate Resolve.
                     env["t"].AddMarker.assert_not_called()
                     wrong = await session.call_tool(
                         "execute_edit",
                         {"plan": response["plan"], "confirmation": "yes"},
                     )
                     assert wrong.isError and a.state.queue.claim("mac") is None
-                    env["store"].approve(plan)
 
                     async def worker():
                         for _ in range(100):
@@ -599,11 +594,10 @@ async def test_mcp_prepare_confirm_local_approve_execute_and_replay(env, tmp_pat
                     )
                     await task
                     assert not executed.isError and env["t"].AddMarker.call_count == 1
-                    with pytest.raises(PermissionError, match="consumed"):
-                        env["editor"].execute(plan)
+                    assert "api_reported_applied" in logged_statuses(env)
 
 
-def test_claimed_mutation_expiry_never_rearms_local_approval(env, tmp_path):
+def test_claimed_mutation_expiry_does_not_auto_retry_job(env, tmp_path):
     from grokbot_davinci.queue import Queue, QueueError
 
     plan = make_plan(
@@ -611,7 +605,6 @@ def test_claimed_mutation_expiry_never_rearms_local_approval(env, tmp_path):
         "copy",
         ACTION.validate_python({"kind": "marker", "frame": 1, "name": "note"}),
     )
-    env["store"].approve(plan)
     now = [100.0]
     q = Queue(str(tmp_path / "relay-expiry.db"), "mac", ttl=2, clock=lambda: now[0])
     id = q.enqueue("edit", plan.model_dump(mode="json"))
@@ -621,8 +614,7 @@ def test_claimed_mutation_expiry_never_rearms_local_approval(env, tmp_path):
     with pytest.raises(QueueError):
         q.complete(id, "mac", job["lease"], True, {})
     assert q.claim("mac") is None
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env) == ["api_reported_applied"]
     q.close()
 
 
@@ -632,7 +624,6 @@ def test_mutation_worker_receipt_retry_never_reexecutes(env):
         "copy",
         ACTION.validate_python({"kind": "marker", "frame": 1, "name": "note"}),
     )
-    env["store"].approve(plan)
     receipts = []
 
     def handler(request):
@@ -708,7 +699,7 @@ def test_prepare_is_strict_pure_and_does_not_connect_to_resolve(monkeypatch):
     }
     _read("prepare", sender, payload, EditPolicy())
     result = sender.send.call_args.args[0]
-    assert result["ok"] and result["result"]["requires_local_approval"]
+    assert result["ok"] and result["result"]["requires_local_approval"] is False
     plan = Plan.model_validate(result["result"]["plan"])
     assert result["result"]["digest"] == digest(plan)
     with pytest.raises(ValueError):
@@ -863,8 +854,7 @@ def test_explicit_overlay_placement_uses_official_fields_and_readback(env):
     assert result["recordFrame"] == 10 and result["trackIndex"] == 2
     sent = env["p"].GetMediaPool().AppendToTimeline.call_args.args[0][0]
     assert sent["recordFrame"] == 10 and sent["trackIndex"] == 2
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env)[-1] == "api_reported_applied"
 
 
 def test_overlay_refuses_occupied_interval_before_any_append(env):
@@ -889,15 +879,13 @@ def test_overlay_requires_allowlisted_asset_and_identical_fps(env):
     env["p"].GetMediaPool().AppendToTimeline.assert_not_called()
 
 
-def test_native_wrong_placement_is_failure_and_never_rearmed(env):
+def test_native_wrong_placement_is_failure_and_logged(env):
     action, _ = positioned_setup(env)
     env["clip"].GetEnd.return_value = 35
     plan = make_plan("project", "copy", ACTION.validate_python(action))
-    env["store"].approve(plan)
     with pytest.raises(RuntimeError, match="native_readback_mismatch"):
         env["editor"].execute(plan)
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env) == ["failed"]
     assert env["p"].GetMediaPool().AppendToTimeline.call_count == 1
 
 
@@ -950,8 +938,7 @@ def test_audio_positioned_placement_sends_typed_fields_and_reads_back(env):
     assert result["clip_ids"] == ["clip1"] and result["media_type"] == 2
     env["t"].GetTrackCount.assert_any_call("audio")
     env["t"].GetItemListInTrack.assert_any_call("audio", 2)
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env)[-1] == "api_reported_applied"
 
 
 def test_audio_missing_track_refused_before_append(env):
@@ -997,15 +984,13 @@ def test_audio_av_file_still_requires_matching_fps(env):
 
 
 @pytest.mark.parametrize("where", [["video", 2], ["audio", 3]])
-def test_audio_wrong_track_readback_is_failure_never_rearmed(env, where):
+def test_audio_wrong_track_readback_is_failure_and_logged(env, where):
     action, _ = audio_setup(env)
     env["clip"].GetTrackTypeAndIndex.return_value = where
     plan = make_plan("project", "copy", ACTION.validate_python(action))
-    env["store"].approve(plan)
     with pytest.raises(RuntimeError, match="native_readback_mismatch"):
         env["editor"].execute(plan)
-    with pytest.raises(PermissionError, match="consumed"):
-        env["editor"].execute(plan)
+    assert logged_statuses(env) == ["failed"]
     assert env["p"].GetMediaPool().AppendToTimeline.call_count == 1
 
 

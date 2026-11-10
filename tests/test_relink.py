@@ -113,7 +113,6 @@ def relink_env(tmp_path):
 
 def execute(e, action, project="source"):
     plan = make_plan(project, "timeline1", ACTION.validate_python(action))
-    e["store"].approve(plan)
     return e["editor"].execute(plan), plan
 
 

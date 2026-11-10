@@ -146,7 +146,7 @@ def create_app(config: Config):
                                 "worker_operation_failed: "
                                 + str(result["result"].get("error", "unknown"))
                                 + (
-                                    "; mutation may be partial, inspect working copy; approval never rearmed"
+                                    "; mutation may be partial, inspect working copy; do not blindly retry"
                                     if operation == "edit"
                                     else ""
                                 )
@@ -183,23 +183,23 @@ def create_app(config: Config):
 
     @mcp.tool()
     async def prepare_edit(project_id: str, timeline_id: str, action: Action) -> dict:
-        """Preview an exact typed mutation. DOES NOT execute or approve it. Save the returned
-        plan on the Mac and approve locally; worker opt-in and one-use approval are mandatory.
+        """Preview an exact typed mutation. Does not execute it.
         First use copy_timeline; all other edits require its registered working copy.
         """
         plan = make_plan(project_id, timeline_id, action)
         return {
             "plan": plan.model_dump(mode="json"),
             "digest": digest(plan),
-            "local_approval_required": True,
-            "warning": "Partial native edits are possible; never blindly retry after timeout.",
+            "local_approval_required": False,
+            "warning": "Partial native edits are possible; never blindly retry after timeout. Original timelines stay protected.",
         }
 
     @mcp.tool()
     async def execute_edit(plan: Plan, confirmation: str) -> dict:
-        """Execute ONLY after user confirmation of this exact plan AND Mac-local approval.
-        confirmation must equal EXECUTE followed by a space and the prepare_edit digest.
-        Never reissue an edit after uncertain completion: inspect the working copy instead.
+        """Execute this exact prepared plan on a registered working copy.
+        confirmation must equal EXECUTE followed by a space and the prepare_edit digest
+        (machine exact-plan bind, not a human approval). Human approval is not required.
+        Never blindly reissue an edit after uncertain completion: inspect the working copy instead.
         """
         if confirmation != "EXECUTE " + digest(plan):
             raise ValueError("exact_plan_confirmation_required")

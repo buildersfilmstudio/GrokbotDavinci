@@ -192,10 +192,10 @@ def main():
     parser.add_argument(
         "--allow-edits",
         action="store_true",
-        help="Still requires one-use local approval for EVERY command",
+        help="Enable typed edits on registered working copies; every edit is logged locally",
     )
     parser.add_argument(
-        "--state", help="Owner-only local approval/working-copy SQLite file"
+        "--state", help="Owner-only working-copy registry and edit-log SQLite file"
     )
     parser.add_argument("--import-root", action="append", default=[])
     parser.add_argument("--output-root", action="append", default=[])

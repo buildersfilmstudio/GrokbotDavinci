@@ -367,7 +367,7 @@ def prepare(payload):
     return {
         "plan": plan.model_dump(mode="json"),
         "digest": digest(plan),
-        "requires_local_approval": True,
+        "requires_local_approval": False,
     }
 
 

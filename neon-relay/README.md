@@ -85,15 +85,15 @@ grokbot-davinci-worker --relay https://ACTUAL-INVOCATION-HOST \
 Read-only is the worker default. To enable scoped editing, additionally set
 `--allow-edits --state /PRIVATE/approvals.sqlite3 --import-root /ALLOWED/MEDIA
 --output-root /ALLOWED/EXPORTS`. Use exact private roots, never filesystem root.
-Every edit needs an exact one-use Mac-local approval and a registered copied
-timeline (except the operation creating that copy). Remote confirmation alone
-cannot authorize a mutation. Preparation runs full Python validation on the worker
+Every edit needs a registered copied timeline (except the operation creating that
+copy). Human approval is not required. Remote `EXECUTE <digest>` is a machine
+exact-plan bind. Each attempt is logged locally on the Mac. Preparation runs full Python validation on the worker
 without connecting to or editing Resolve. The published schemas are generated from
 the same Python models; schema parity is regression-tested. Python/Node digest
 verification uses RFC8785 canonical JSON including floats/defaults/Unicode. Upgrading
 changes older plan digests; obtain new explicit approvals, never reset consumed ones.
 Use documented Resolve scripting environment from the root README. Session must be renewed explicitly; losing a response never
-requeues a claimed job. Identical completion receipts are idempotent only while
+requeues a claimed job. Human approval is not part of the execute path. Identical completion receipts are idempotent only while
 unexpired; wrong lease, changed result, unclaimed or expired receipts fail closed.
 
 Before adding the connector to Grok Bot, approve its exact `/mcp` URL and private

@@ -1,7 +1,9 @@
-"""Mac-only approvals and durable at-most-once mutation receipts.
+"""Mac-only working-copy registry and durable edit log.
 
-The relay cannot grant approval. A human must approve the exact canonical plan
-locally; a consumed approval is never reissued, even after errors/timeouts/restarts.
+Human approval is not required. Mutations still require --allow-edits, a
+registered working-copy timeline (or isolated project copy for relink), and
+typed plans. Every execute attempt is appended to a local log. There is no
+native undo; the original timeline is the recovery point.
 """
 
 import argparse
@@ -12,7 +14,7 @@ import sqlite3
 import time
 from .edits import Plan, digest
 
-# Owner-set ceiling (Peter, 2026-11-08): approvals stay exact-plan, one-use and expiring.
+# Kept for the optional Review app / legacy CLI only. Execution no longer consults them.
 APPROVAL_MAX_SECONDS = 1800
 BATCH_MAX_EDITS = 2000
 
@@ -28,6 +30,21 @@ class ApprovalStore:
         self.db = sqlite3.connect(path, isolation_level=None)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS approvals (digest TEXT PRIMARY KEY, expires REAL, consumed INTEGER)"
+        )
+        self.db.execute(
+            """CREATE TABLE IF NOT EXISTS edit_log (
+                id INTEGER PRIMARY KEY,
+                digest TEXT NOT NULL,
+                command_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                timeline_id TEXT NOT NULL,
+                action_kind TEXT NOT NULL,
+                plan_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                result_json TEXT,
+                created_at REAL NOT NULL,
+                finished_at REAL
+            )"""
         )
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS copies (project TEXT, timeline TEXT, PRIMARY KEY(project,timeline))"
@@ -135,13 +152,48 @@ class ApprovalStore:
         if cur.rowcount != 1:
             raise PermissionError("render_job_already_started_or_not_owned")
 
+    def log_start(self, plan):
+        cur = self.db.execute(
+            "INSERT INTO edit_log(digest, command_id, project_id, timeline_id, action_kind, plan_json, status, result_json, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                digest(plan),
+                plan.command_id,
+                plan.project_id,
+                plan.timeline_id,
+                plan.action.kind,
+                json.dumps(plan.model_dump(mode="json"), separators=(",", ":")),
+                "started",
+                None,
+                time.time(),
+            ),
+        )
+        return cur.lastrowid
+
+    def log_finish(self, row_id, status, result=None):
+        payload = None
+        if result is not None:
+            encoded = json.dumps(result, default=str, separators=(",", ":"))
+            payload = encoded[:16000]
+        self.db.execute(
+            "UPDATE edit_log SET status=?, result_json=?, finished_at=? WHERE id=?",
+            (status, payload, time.time(), row_id),
+        )
+
+    def recent_edits(self, limit=50):
+        return list(
+            self.db.execute(
+                "SELECT id, digest, command_id, project_id, timeline_id, action_kind, plan_json, status, result_json, created_at, finished_at FROM edit_log ORDER BY id DESC LIMIT ?",
+                (limit,),
+            )
+        )
+
     def close(self):
         self.db.close()
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Locally approve one exact Resolve edit for five minutes"
+        description="Legacy local approval CLI; execution no longer requires approval"
     )
     parser.add_argument("--plan-file", required=True)
     parser.add_argument("--state", required=True)
@@ -151,14 +203,6 @@ def main():
         raise SystemExit("Plan too large")
     plan = Plan.model_validate_json(path.read_text())
     print(json.dumps(plan.model_dump(mode="json"), indent=2))
-    key = digest(plan)
-    print("One-use approval; no rollback guarantee. Close concurrent editing sessions.")
-    if input("Type APPROVE " + key + " to continue: ") != "APPROVE " + key:
-        raise SystemExit("Not approved")
-    os.umask(0o077)
-    state = Path(args.state)
-    state.parent.mkdir(parents=True, exist_ok=True)
-    store = ApprovalStore(state)
-    store.approve(plan)
-    store.close()
-    print("Approved once for five minutes")
+    print("Local approval is no longer required.")
+    print("Edits run on registered working copies after execute_edit and are logged in --state.")
+    print("The original/pinned timeline stays protected. There is no native undo.")

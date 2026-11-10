@@ -201,7 +201,7 @@ def apply(editor, project, action, store):
             "backup_sha256": fingerprint,
             "structure_verified": True,
         }
-    # Re-check source identity immediately before mutation; approval is already consumed.
+    # Re-check source identity immediately before mutation; the attempt is already logged.
     require_backup(store, uid(project), editor.policy)
     clip, new = validate_relink(editor, project, action)
     before = structure(project)

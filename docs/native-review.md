@@ -1,5 +1,8 @@
 # Native owner review companion (additive)
 
+This companion is **optional**. Execute no longer requires Touch ID, the Review
+app, or this preflight command.
+
 `grokbot-davinci-review-preflight` is a **read-only local command**, not a server or
 approval API. It accepts no CLI arguments. JSON stdin is exactly
 `{"files":["one.plan.json","two.plan.json"]}` (1–32 distinct private filenames).
@@ -22,7 +25,7 @@ this command uses the connector's already-installed Python/Resolve environment.
 
 `ApprovalStore.approve_batch` is an additive local store primitive used to specify
 and test those row/transaction semantics: explicit finite distinct plan digests,
-common deadline of at most 300 seconds, plain INSERT only, transaction rollback
+legacy batch helper (unused by execute), plain INSERT only, transaction rollback
 on any conflict, no resetting expired/consumed rows. It is NOT exposed by this
 command, the relay, MCP, or worker requests. Existing consume/execute checks are
 unchanged. An authenticated batch authorizes only the exact enumerated digests,

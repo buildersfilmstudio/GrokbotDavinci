@@ -185,7 +185,7 @@ test("typed prepare and exact-confirm execute preserve plan and failure status",
         result: {
           plan: f.plan,
           digest: f.digest,
-          requires_local_approval: true,
+          requires_local_approval: false,
         },
       }),
     } as unknown as Store,
