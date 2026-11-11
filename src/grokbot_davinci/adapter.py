@@ -215,6 +215,7 @@ class ResolveAdapter:
                     "speed",
                     "effect",
                     "sharpen",
+                    "fusion_comp",
                     "clip_props",
                     "grade",
                     "normalize",
@@ -359,6 +360,7 @@ class ResolveAdapter:
             raise ValueError("clip_id required for Fusion inspection")
         clip = Editor.clip(t, request.clip_id)
         count = clip.GetFusionCompCount()
+        names = clip.GetFusionCompNameList() if hasattr(clip, "GetFusionCompNameList") else None
         comps = []
         for index in range(1, min(count, 8) + 1):
             comp = clip.GetFusionCompByIndex(index)
@@ -375,4 +377,13 @@ class ResolveAdapter:
                     ],
                 }
             )
-        return {"compositions": comps, "truncated": count > 8}
+        return {
+            "compositions": comps,
+            "comp_names": [self.text(n) for n in names] if isinstance(names, (list, tuple)) else None,
+            "comp_count": count,
+            "active_comp": None,
+            "active_comp_note": "Resolve exposes no active-comp read. A comp created by "
+            "AddFusionComp (or the sharpen/fusion_build edits) becomes active; "
+            "fusion_comp activate sets it explicitly.",
+            "truncated": count > 8,
+        }

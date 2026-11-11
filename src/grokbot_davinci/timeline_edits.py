@@ -1,4 +1,4 @@
-"""Resolve 21.1/21.2 clip-level edits (0.9.0).
+"""Resolve 21.1/21.2 clip-level edits (0.9.0; fusion_comp and sharpen cleanup 0.9.1).
 
 Every kind here runs only after Editor.execute() has required a registered working copy,
 so none of it can touch an original timeline. Each kind maps to documented scripting calls,
@@ -19,6 +19,7 @@ EXT_KINDS = frozenset(
         "speed",
         "effect",
         "sharpen",
+        "fusion_comp",
         "clip_props",
         "grade",
         "normalize",
@@ -266,6 +267,26 @@ def preflight(editor, p, t, a):
     elif kind == "sharpen":
         item = editor.clip(t, a.clip_id)
         strict_method(item, "AddFusionComp")
+        for name in ("GetFusionCompNameList", "LoadFusionCompByName", "DeleteFusionCompByName"):
+            strict_method(item, name)  # needed to clean up a failed build
+        previous_comp(item, a.restore_comp)
+    elif kind == "fusion_comp":
+        item = editor.clip(t, a.clip_id)
+        names = comp_names(item)
+        if a.action == "activate":
+            strict_method(item, "LoadFusionCompByName")
+            if a.name not in names:
+                raise ValueError("comp_not_found:" + a.name)
+        elif a.action == "delete":
+            strict_method(item, "LoadFusionCompByName")
+            strict_method(item, "DeleteFusionCompByName")
+            if a.name not in names:
+                raise ValueError("comp_not_found:" + a.name)
+            remaining = [n for n in names if n != a.name]
+            if not remaining:
+                raise ValueError("refuse_to_delete_last_comp")
+            if a.activate_after is not None and a.activate_after not in remaining:
+                raise ValueError("activate_after_not_found:" + a.activate_after)
     elif kind == "grade":
         targets = find_clips(editor, t, a.clip_ids)
         for item in targets:
@@ -393,6 +414,8 @@ def apply(editor, p, t, a, plan):
         return apply_effect(editor, t, a)
     if kind == "sharpen":
         return apply_sharpen(editor, t, a)
+    if kind == "fusion_comp":
+        return apply_fusion_comp(editor, t, a)
     if kind == "grade":
         return apply_grade(editor, t, a, plan)
     if kind == "normalize":
@@ -508,56 +531,199 @@ def apply_effect(editor, t, a):
     return {"index": a.index, "enabled": a.enabled}
 
 
+def comp_names(item):
+    names = strict_method(item, "GetFusionCompNameList")()
+    if names is None:
+        return []
+    if not isinstance(names, (list, tuple)) or not all(isinstance(n, str) for n in names):
+        raise RuntimeError("fusion_comp_list_unreadable")
+    return list(names)
+
+
+def previous_comp(item, restore_comp):
+    """The comp to re-activate if a build fails, or None when the clip has no comps.
+
+    Resolve has no read for the active comp. One comp means that one is active; with several
+    the caller must say which to restore rather than have this guess.
+    """
+    names = comp_names(item)
+    if restore_comp is not None:
+        if restore_comp not in names:
+            raise ValueError("restore_comp_not_found:" + restore_comp)
+        return restore_comp
+    if len(names) > 1:
+        raise ValueError("ambiguous_active_comp_pass_restore_comp:" + ",".join(names)[:300])
+    return names[0] if names else None
+
+
+def fusion_input_ids(tool):
+    ids = set()
+    try:
+        for port in (tool.GetInputList() or {}).values():
+            ident = port.GetAttrs().get("INPS_ID")
+            if isinstance(ident, str):
+                ids.add(ident)
+    except Exception:  # noqa: BLE001 - best effort; set_input still reads every value back
+        return set()
+    return ids
+
+
+# Fusion script input ids (Resolve Fusion docs / saved .setting files):
+#   Sharpen:     Amount
+#   UnsharpMask: XSize (the "Size" slider; Lock X/Y keeps YSize equal), Gain, Threshold
+#   RectangleMask: Center, Width, Height, SoftEdge, Invert
+def set_checked_input(tool, key, value):
+    from .editor import input_matches
+
+    known = fusion_input_ids(tool)
+    if known and key not in known:
+        raise RuntimeError(
+            "fusion_input_unknown:" + key + " available:" + ",".join(sorted(known))[:300]
+        )
+    tool.SetInput(key, value)
+    if not input_matches(tool.GetInput(key), value):
+        raise RuntimeError("fusion_input_readback_mismatch:" + key)
+
+
+def rollback_comp(item, created, before, previous):
+    """Re-activate the previous comp, delete the partial one, and prove the list is restored."""
+    problems = []
+    try:
+        if previous is not None and strict_method(item, "LoadFusionCompByName")(previous) is None:
+            problems.append("previous_comp_not_reactivated")
+    except Exception as exc:  # noqa: BLE001
+        problems.append("reactivate_failed:" + type(exc).__name__)
+    try:
+        if created is not None and strict_method(item, "DeleteFusionCompByName")(created) is not True:
+            problems.append("partial_comp_not_deleted")
+    except Exception as exc:  # noqa: BLE001
+        problems.append("delete_failed:" + type(exc).__name__)
+    try:
+        if comp_names(item) != before:
+            problems.append("comp_list_differs_from_before")
+    except Exception as exc:  # noqa: BLE001
+        problems.append("comp_list_unreadable:" + type(exc).__name__)
+    return problems
+
+
 def apply_sharpen(editor, t, a):
-    from .editor import connect_fusion_input, input_matches
+    from .editor import connect_fusion_input
 
     item = editor.clip(t, a.clip_id)
+    before = comp_names(item)
+    previous = previous_comp(item, a.restore_comp)
     comp = item.AddFusionComp()
-    if not comp:
-        raise RuntimeError("fusion_comp_create_failed")
-    source = comp.FindToolByID("MediaIn")
-    sink = comp.FindToolByID("MediaOut")
-    if not source or not sink:
-        raise RuntimeError("fusion_media_in_out_missing")
-    # Structure only; never hold Composition.Lock across value writes (they would not render).
-    tool = comp.AddTool(a.tool)
-    if not tool:
-        raise RuntimeError("fusion_node_create_failed")
-    values = (
-        {"Amount": a.amount}
-        if a.tool == "Sharpen"
-        else {"KernelSize": a.kernel_size, "Gain": a.gain, "Threshold": a.threshold}
-    )
-    for key, value in values.items():
-        tool.SetInput(key, value)
-        if not input_matches(tool.GetInput(key), value):
-            raise RuntimeError("fusion_input_readback_mismatch:" + key)
-    connect_fusion_input(tool, "Input", source)
-    mask_info = None
-    if a.mask is not None:
-        mask = comp.AddTool("RectangleMask")
-        if not mask:
-            raise RuntimeError("fusion_mask_create_failed")
-        mask_values = {
-            "Center": {1: a.mask.center_x, 2: a.mask.center_y},
-            "Width": a.mask.width,
-            "Height": a.mask.height,
-            "SoftEdge": a.mask.soft_edge,
-            "Invert": 1 if a.mask.invert else 0,
-        }
-        for key, value in mask_values.items():
-            mask.SetInput(key, value)
-            if not input_matches(mask.GetInput(key), value):
-                raise RuntimeError("fusion_input_readback_mismatch:" + key)
-        connect_fusion_input(tool, "EffectMask", mask)
-        mask_info = a.mask.model_dump()
-    connect_fusion_input(sink, "Input", tool)
+    after = comp_names(item)
+    created = next((n for n in after if n not in before), None)
+    try:
+        if not comp:
+            raise RuntimeError("fusion_comp_create_failed")
+        if created is None or len(after) != len(before) + 1:
+            raise RuntimeError("fusion_comp_new_name_unknown")
+        source = comp.FindToolByID("MediaIn")
+        sink = comp.FindToolByID("MediaOut")
+        if not source or not sink:
+            raise RuntimeError("fusion_media_in_out_missing")
+        # Structure only; never hold Composition.Lock across value writes (they would not render).
+        tool = comp.AddTool(a.tool)
+        if not tool:
+            raise RuntimeError("fusion_node_create_failed")
+        values = (
+            {"Amount": a.amount}
+            if a.tool == "Sharpen"
+            else {"XSize": a.kernel_size, "Gain": a.gain, "Threshold": a.threshold}
+        )
+        for key, value in values.items():
+            set_checked_input(tool, key, value)
+        connect_fusion_input(tool, "Input", source)
+        mask_info = None
+        if a.mask is not None:
+            mask = comp.AddTool("RectangleMask")
+            if not mask:
+                raise RuntimeError("fusion_mask_create_failed")
+            mask_values = {
+                "Center": {1: a.mask.center_x, 2: a.mask.center_y},
+                "Width": a.mask.width,
+                "Height": a.mask.height,
+                "SoftEdge": a.mask.soft_edge,
+                "Invert": 1 if a.mask.invert else 0,
+            }
+            for key, value in mask_values.items():
+                set_checked_input(mask, key, value)
+            connect_fusion_input(tool, "EffectMask", mask)
+            mask_info = a.mask.model_dump()
+        connect_fusion_input(sink, "Input", tool)
+    except Exception as exc:
+        problems = rollback_comp(item, created, before, previous)
+        if problems:
+            raise RuntimeError(
+                "sharpen_failed_cleanup_incomplete:"
+                + ",".join(problems)
+                + " comp="
+                + str(created)
+                + " cause="
+                + str(exc)[:200]
+            ) from exc
+        raise RuntimeError("sharpen_failed_rolled_back:" + str(exc)[:300]) from exc
     return {
         "new_composition": True,
+        "composition": created,
+        "replaces_active": previous,
+        "kept_compositions": before,
         "tool": a.tool,
         "inputs": values,
         "mask": mask_info,
-        "warning": "Fusion readback does not prove rendering; verify with inspect_resolve domain=frame.",
+        "warning": "New comp is now the active one and does not contain nodes from earlier comps "
+        "(for example color nodes). Fusion readback does not prove rendering; verify with "
+        "inspect_resolve domain=frame. Undo with fusion_comp activate/delete.",
+    }
+
+
+def apply_fusion_comp(editor, t, a):
+    item = editor.clip(t, a.clip_id)
+    names = comp_names(item)
+    if a.action == "list":
+        return {
+            "comps": names,
+            "count": len(names),
+            "active": None,
+            "active_note": "Resolve exposes no active-comp read; the last comp added is "
+            "normally the active one unless another was activated.",
+        }
+    if a.name not in names:
+        raise ValueError("comp_not_found:" + a.name)
+    if a.action == "activate":
+        loaded = strict_method(item, "LoadFusionCompByName")(a.name)
+        if not loaded:
+            raise RuntimeError("comp_activate_failed")
+        try:
+            attrs = loaded.GetAttrs() or {}
+            reported = attrs.get("COMPS_Name")
+        except Exception:  # noqa: BLE001
+            reported = None
+        if isinstance(reported, str) and reported and reported != a.name:
+            raise RuntimeError("comp_activate_readback_mismatch:" + reported)
+        if comp_names(item) != names:
+            raise RuntimeError("comp_list_changed_unexpectedly")
+        return {"activated": a.name, "comps": names, "comp_name_confirmed": reported == a.name}
+    # delete
+    remaining = [n for n in names if n != a.name]
+    if not remaining:
+        raise ValueError("refuse_to_delete_last_comp")
+    if a.activate_after is not None:
+        if a.activate_after not in remaining:
+            raise ValueError("activate_after_not_found:" + a.activate_after)
+        if not strict_method(item, "LoadFusionCompByName")(a.activate_after):
+            raise RuntimeError("comp_activate_failed")
+    ok(strict_method(item, "DeleteFusionCompByName")(a.name))
+    left = comp_names(item)
+    if a.name in left or sorted(left) != sorted(remaining):
+        raise RuntimeError("comp_delete_readback_mismatch_inspect_no_retry")
+    return {
+        "deleted": a.name,
+        "comps": left,
+        "activated_before_delete": a.activate_after,
+        "working_copy_only": True,
     }
 
 

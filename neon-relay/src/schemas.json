@@ -1019,6 +1019,68 @@
         "title": "FusionBuild",
         "type": "object"
       },
+      "FusionComp": {
+        "additionalProperties": false,
+        "description": "List, activate or delete one Fusion composition of a clip (working copies only).",
+        "properties": {
+          "kind": {
+            "const": "fusion_comp",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "list",
+              "activate",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "activate_after": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Activate After"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "action"
+        ],
+        "title": "FusionComp",
+        "type": "object"
+      },
       "Grade": {
         "additionalProperties": false,
         "description": "Copy a clip's grade onto others, or apply an exported DRX still, in a new color version.",
@@ -1708,6 +1770,20 @@
               }
             ],
             "default": null
+          },
+          "restore_comp": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Restore Comp"
           }
         },
         "required": [
@@ -2125,6 +2201,7 @@
             "fades": "#/$defs/Fades",
             "fairlight_preset": "#/$defs/FairlightPreset",
             "fusion_build": "#/$defs/FusionBuild",
+            "fusion_comp": "#/$defs/FusionComp",
             "grade": "#/$defs/Grade",
             "import_media": "#/$defs/ImportMedia",
             "lut": "#/$defs/LUT",
@@ -2226,6 +2303,9 @@
           },
           {
             "$ref": "#/$defs/Sharpen"
+          },
+          {
+            "$ref": "#/$defs/FusionComp"
           },
           {
             "$ref": "#/$defs/ClipProps"
@@ -3283,6 +3363,68 @@
         "title": "FusionBuild",
         "type": "object"
       },
+      "FusionComp": {
+        "additionalProperties": false,
+        "description": "List, activate or delete one Fusion composition of a clip (working copies only).",
+        "properties": {
+          "kind": {
+            "const": "fusion_comp",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "list",
+              "activate",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "activate_after": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Activate After"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "action"
+        ],
+        "title": "FusionComp",
+        "type": "object"
+      },
       "Grade": {
         "additionalProperties": false,
         "description": "Copy a clip's grade onto others, or apply an exported DRX still, in a new color version.",
@@ -3972,6 +4114,20 @@
               }
             ],
             "default": null
+          },
+          "restore_comp": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Restore Comp"
           }
         },
         "required": [
@@ -4394,6 +4550,7 @@
                 "fades": "#/$defs/Fades",
                 "fairlight_preset": "#/$defs/FairlightPreset",
                 "fusion_build": "#/$defs/FusionBuild",
+                "fusion_comp": "#/$defs/FusionComp",
                 "grade": "#/$defs/Grade",
                 "import_media": "#/$defs/ImportMedia",
                 "lut": "#/$defs/LUT",
@@ -4495,6 +4652,9 @@
               },
               {
                 "$ref": "#/$defs/Sharpen"
+              },
+              {
+                "$ref": "#/$defs/FusionComp"
               },
               {
                 "$ref": "#/$defs/ClipProps"

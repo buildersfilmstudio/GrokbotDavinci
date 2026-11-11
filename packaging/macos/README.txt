@@ -1,5 +1,16 @@
-Grokbot Davinci 0.9.0 for Peter's Mac
+Grokbot Davinci 0.9.1 for Peter's Mac
 =====================================
+
+New in 0.9.1:
+  - New edit kind fusion_comp: list a clip's Fusion comps, activate one by name, or delete
+    one by name (never the last one). Working copies only.
+  - sharpen: UnsharpMask now uses the documented Fusion input ids (XSize, Gain, Threshold;
+    0.9.0 used a wrong name and failed). Input ids are checked against the live tool.
+  - sharpen cleans up after a failure: it re-activates the previous comp and deletes the
+    partial one, and says so if it could not. With several comps on a clip, pass
+    restore_comp (Resolve has no read for the active comp).
+  - The fusion read now also returns comp_names and comp_count.
+
 
 New in 0.9.0 (clip-level editing on working copies, Resolve 21.1/21.2 API):
   - Edit kinds: sharpen (Fusion Sharpen/UnsharpMask, optional mask), effect (add/remove/
@@ -13,8 +24,8 @@ New in 0.9.0 (clip-level editing on working copies, Resolve 21.1/21.2 API):
   - Everything runs only on a registered working copy; originals are never touched.
   - These are new and were tested against simulated Resolve objects only. The first run
     should be api_probe, then one clip checked with the frame read.
-The Neon relay function "resolve" is updated to 0.9.0 separately; it must be on 0.9.0
-to accept the new kinds and arguments.
+The Neon relay function "resolve" is updated to 0.9.1 separately; it must be on 0.9.1
+to accept fusion_comp and restore_comp.
 
 Steps:
 1. Quit Grokbot Resolve Connector if it is open.

@@ -471,3 +471,25 @@ Deliberately not exposed, with reasons:
 - Waveform/audio inspection: the API cannot read samples. Render audio to WAV and analyze
   it outside Resolve.
 
+
+## v0.9.1: Fusion comp management and a safer `sharpen`
+
+Found live on 0.9.0: `sharpen` with `tool=UnsharpMask` set a wrong input name, failed after
+creating its comp, and left a half-built comp as the clip's *active* one, silently replacing
+the clip's existing color/sharpen comp. 0.9.1 fixes that and adds the tools to undo it.
+
+- **`fusion_comp` edit kind** (31 kinds): `list`, `activate` (`LoadFusionCompByName`) and
+  `delete` (`DeleteFusionCompByName`, never the last comp, optional `activate_after` to load
+  a survivor first). Working copies only, name must exist, delete is read back.
+- **`sharpen` input ids**: `UnsharpMask` uses `XSize` (the Size slider; Lock X/Y keeps YSize
+  equal), `Gain`, `Threshold`, as in Fusion's saved `.setting` files; `Sharpen` uses `Amount`.
+  The ids are also checked against the live tool's input list (`GetInputList`) before
+  setting, so a wrong name fails with the list of real ids instead of a silent mismatch.
+- **`sharpen` rolls back**: after the comp is created, any failure re-activates the previous
+  comp, deletes the partial one and verifies the comp list equals the original. If that
+  cleanup itself fails the error says exactly which part (`sharpen_failed_cleanup_incomplete`).
+  Resolve has no "active comp" read, so a clip with several comps requires `restore_comp`;
+  with one comp that comp is restored. Success reports `replaces_active` and
+  `kept_compositions`: the new comp does not contain nodes of earlier comps.
+- **`fusion` read** also returns `comp_names`, `comp_count` and `active_comp: null` with a note
+  (the API cannot report the active comp).

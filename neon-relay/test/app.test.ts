@@ -166,7 +166,7 @@ test("Python and Node RFC8785 digests agree for defaults, decimals and Unicode",
   for (const f of fixtures) assert.equal(hash(canonicalize(f.plan)!), f.digest);
 });
 
-test("prepare_edit accepts every 0.9.0 kind and rejects script-shaped junk", async () => {
+test("prepare_edit accepts every 0.9.x kind and rejects script-shaped junk", async () => {
   const seen: any[] = [];
   const app = createApp(
     {
@@ -204,6 +204,10 @@ test("prepare_edit accepts every 0.9.0 kind and rejects script-shaped junk", asy
     { kind: "speed", clip_id: "a", percentage: 50 },
     { kind: "effect", clip_id: "a", action: "add", category: "ofx", effect_id: "x" },
     { kind: "sharpen", clip_id: "a", tool: "UnsharpMask", mask: { center_x: 0.5, center_y: 0.5, width: 0.4, height: 0.4 } },
+    { kind: "sharpen", clip_id: "a", restore_comp: "Composition 1" },
+    { kind: "fusion_comp", clip_id: "a", action: "list" },
+    { kind: "fusion_comp", clip_id: "a", action: "activate", name: "Composition 1" },
+    { kind: "fusion_comp", clip_id: "a", action: "delete", name: "Composition 2", activate_after: "Composition 1" },
     { kind: "clip_props", clip_id: "a", resize_filter: 1 },
     { kind: "grade", action: "copy", source_clip_id: "a", clip_ids: ["b"] },
     { kind: "normalize", clip_ids: ["a"], mode: "Sample Peak Program" },
@@ -219,6 +223,8 @@ test("prepare_edit accepts every 0.9.0 kind and rejects script-shaped junk", asy
     { kind: "audio", clip_id: "a", volume_db: 99 },
     { kind: "speed", clip_id: "a", percentage: 99999 },
     { kind: "sharpen", clip_id: "a", tool: "Blur" },
+    { kind: "fusion_comp", clip_id: "a", action: "rename", name: "x" },
+    { kind: "fusion_comp", clip_id: "a", action: "delete", name: "a", activate_after: "a", extra: 1 },
     { kind: "script", code: "os.system('x')" },
   ]) {
     const r: any = await call(bad);

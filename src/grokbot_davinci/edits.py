@@ -553,6 +553,33 @@ class Sharpen(StrictModel):
     gain: float = Field(default=1.0, ge=0, le=10, allow_inf_nan=False)
     threshold: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     mask: RectMask | None = None
+    # Comp to re-activate if the build fails. Required when the clip already has several
+    # comps (Resolve exposes no "active comp" read, so the previous one cannot be inferred).
+    restore_comp: Name | None = None
+
+
+class FusionComp(StrictModel):
+    """List, activate or delete one Fusion composition of a clip (working copies only)."""
+
+    kind: Literal["fusion_comp"]
+    clip_id: Identifier
+    action: Literal["list", "activate", "delete"]
+    name: Name | None = None
+    # delete only: comp to activate before the delete (the deleted comp may be the active one).
+    activate_after: Name | None = None
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.action == "list":
+            if self.name is not None or self.activate_after is not None:
+                raise ValueError("list takes no name")
+        elif self.name is None:
+            raise ValueError(self.action + " needs name")
+        if self.action != "delete" and self.activate_after is not None:
+            raise ValueError("activate_after only applies to delete")
+        if self.action == "delete" and self.activate_after == self.name:
+            raise ValueError("activate_after must differ from the comp being deleted")
+        return self
 
 
 class ClipProps(StrictModel):
@@ -651,6 +678,7 @@ Action = Annotated[
     | Speed
     | EffectEdit
     | Sharpen
+    | FusionComp
     | ClipProps
     | Grade
     | Normalize,

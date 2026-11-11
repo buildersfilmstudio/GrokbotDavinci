@@ -1,4 +1,4 @@
-"""0.9.0 clip-level edit kinds and read domains, against stateful fakes (no live Resolve)."""
+"""0.9.0/0.9.1 clip-level edit kinds and read domains, against stateful fakes (no live Resolve)."""
 
 import base64
 import json
@@ -62,7 +62,9 @@ class FakeClip:
         self.speed = {"Percentage": 100.0, "PitchCorrection": True}
         self.enabled, self.color, self.name, self.flags = True, "", uid, []
         self.effects = {"fusion": [], "ofx": [], "audio": []}
-        self.nodes, self.versions, self.comp, self.transition_made = 1, [], None, None
+        self.nodes, self.versions, self.transition_made = 1, [], None
+        self.comps, self.active_comp, self.fail_tool = {}, None, None
+        self.delete_comp_ok = True
         self.copied_to = None
         self.reject = set()
 
@@ -209,9 +211,41 @@ class FakeClip:
     def GetVersionNameList(self, kind):
         return list(self.versions)
 
+    @property
+    def comp(self):
+        """The most recently created comp (what the older sharpen tests inspect)."""
+        return list(self.comps.values())[-1] if self.comps else None
+
     def AddFusionComp(self):
-        self.comp = FakeComp()
-        return self.comp
+        name = f"Composition {len(self.comps) + 1}"
+        while name in self.comps:
+            name += "+"
+        self.comps[name] = FakeComp(name, self.fail_tool)
+        self.active_comp = name
+        return self.comps[name]
+
+    def GetFusionCompNameList(self):
+        return list(self.comps)
+
+    def GetFusionCompCount(self):
+        return len(self.comps)
+
+    def GetFusionCompByIndex(self, index):
+        return list(self.comps.values())[index - 1]
+
+    def LoadFusionCompByName(self, name):
+        if name not in self.comps:
+            return None
+        self.active_comp = name
+        return self.comps[name]
+
+    def DeleteFusionCompByName(self, name):
+        if not self.delete_comp_ok or name not in self.comps:
+            return False
+        del self.comps[name]
+        if self.active_comp == name:
+            self.active_comp = None
+        return True
 
     def ExportFrame(self, offset, options):
         return fake_image(options)
@@ -222,11 +256,22 @@ def fake_image(options):
     return {"success": True, "data": "A" * size, "width": options["maxDimension"], "height": 10}
 
 
+KNOWN_INPUTS = {
+    "Sharpen": {"Amount", "Input", "EffectMask"},
+    "UnsharpMask": {"XSize", "Gain", "Threshold", "Input", "EffectMask"},
+    "RectangleMask": {"Center", "Width", "Height", "SoftEdge", "Invert"},
+    "MediaIn": set(),
+    "MediaOut": {"Input"},
+}
+
+
 class FakeNode:
-    def __init__(self, tool):
-        self.tool, self.inputs, self.links = tool, {}, {}
+    def __init__(self, tool, fail=None):
+        self.tool, self.inputs, self.links, self.fail = tool, {}, {}, fail
 
     def SetInput(self, key, value):
+        if self.fail == (self.tool, key):
+            return  # value never sticks: readback mismatch
         self.inputs[key] = value
 
     def GetInput(self, key, time=None):
@@ -247,24 +292,32 @@ class FakeNode:
                 return {"INPS_ID": self.key}
 
             def GetConnectedOutput(self):
-                return self
+                return self if self.source is not None else None
 
             def GetTool(self):
                 return self.source
 
-        return {i: Port(k, s) for i, (k, s) in enumerate(self.links.items())}
+        keys = KNOWN_INPUTS.get(self.tool, set()) | set(self.links)
+        return {i: Port(k, self.links.get(k)) for i, k in enumerate(sorted(keys))}
 
 
 class FakeComp:
-    def __init__(self):
+    def __init__(self, name="Composition 1", fail=None):
+        self.name, self.fail = name, fail
         self.tools = {"MediaIn": FakeNode("MediaIn"), "MediaOut": FakeNode("MediaOut")}
         self.added = []
+
+    def GetAttrs(self):
+        return {"COMPS_Name": self.name}
+
+    def GetToolList(self, selected):
+        return {i + 1: n for i, n in enumerate(self.added)}
 
     def FindToolByID(self, tool):
         return self.tools.get(tool)
 
     def AddTool(self, tool):
-        node = FakeNode(tool)
+        node = FakeNode(tool, self.fail)
         self.added.append(node)
         return node
 
@@ -554,7 +607,7 @@ def test_sharpen_builds_wired_comp_with_values_and_mask(env):
     comp = env["v"].comp
     tool, mask = comp.added
     assert tool.tool == "UnsharpMask" and mask.tool == "RectangleMask"
-    assert tool.inputs == {"KernelSize": 12.0, "Gain": 2.0, "Threshold": 0.1}
+    assert tool.inputs == {"XSize": 12.0, "Gain": 2.0, "Threshold": 0.1}
     assert tool.links["Input"] is comp.tools["MediaIn"] and tool.links["EffectMask"] is mask
     assert comp.tools["MediaOut"].links["Input"] is tool
     assert mask.inputs["Center"] == {1: 0.5, 2: 0.6} and out["mask"]["width"] == 0.4
@@ -796,3 +849,167 @@ def test_read_domains_never_call_mutating_methods(env):
     ):
         adapter.inspect(request)
     assert seen == []
+
+
+# ---- 0.9.1: fusion_comp, UnsharpMask ids, sharpen rollback ---------------------------------
+
+
+def with_comps(env, *names):
+    v = env["v"]
+    for name in names:
+        v.comps[name] = FakeComp(name)
+    v.active_comp = names[-1] if names else None
+    return v
+
+
+def test_unsharp_uses_documented_input_ids_not_kernelsize(env):
+    run(env, {"kind": "sharpen", "clip_id": "v1", "tool": "UnsharpMask", "kernel_size": 7.5})
+    tool = env["v"].comp.added[0]
+    assert set(tool.inputs) == {"XSize", "Gain", "Threshold"}
+    assert "KernelSize" not in tool.inputs and tool.inputs["XSize"] == 7.5
+
+
+def test_input_ids_checked_against_the_live_tool(env):
+    class Strange(FakeNode):
+        def GetInputList(self):
+            return {0: type("P", (), {"GetAttrs": lambda s: {"INPS_ID": "Other"},
+                                     "GetConnectedOutput": lambda s: None})()}
+
+    from grokbot_davinci.timeline_edits import set_checked_input
+
+    with pytest.raises(RuntimeError, match="fusion_input_unknown:Amount available:Other"):
+        set_checked_input(Strange("Sharpen"), "Amount", 1.0)
+
+
+def test_sharpen_failure_deletes_partial_comp_and_reactivates_previous(env):
+    v = with_comps(env, "Composition 1")
+    v.fail_tool = ("Sharpen", "Amount")
+    with pytest.raises(RuntimeError, match="sharpen_failed_rolled_back:fusion_input_readback_mismatch:Amount"):
+        run(env, {"kind": "sharpen", "clip_id": "v1", "amount": 1.0})
+    assert v.GetFusionCompNameList() == ["Composition 1"] and v.active_comp == "Composition 1"
+    assert statuses(env)[-1] != "api_reported_applied"
+
+
+def test_sharpen_failure_after_mask_step_also_rolls_back(env):
+    v = with_comps(env, "Composition 1")
+    v.fail_tool = ("RectangleMask", "Width")
+    with pytest.raises(RuntimeError, match="sharpen_failed_rolled_back"):
+        run(env, {"kind": "sharpen", "clip_id": "v1",
+                  "mask": {"center_x": 0.5, "center_y": 0.5, "width": 0.4, "height": 0.4}})
+    assert v.GetFusionCompNameList() == ["Composition 1"] and v.active_comp == "Composition 1"
+
+
+def test_sharpen_failure_on_clip_without_comps_just_deletes_partial(env):
+    v = env["v"]
+    v.fail_tool = ("Sharpen", "Amount")
+    with pytest.raises(RuntimeError, match="sharpen_failed_rolled_back"):
+        run(env, {"kind": "sharpen", "clip_id": "v1"})
+    assert v.GetFusionCompNameList() == []
+
+
+def test_sharpen_reports_incomplete_cleanup_honestly(env):
+    v = with_comps(env, "Composition 1")
+    v.fail_tool = ("Sharpen", "Amount")
+    v.delete_comp_ok = False
+    with pytest.raises(RuntimeError, match="sharpen_failed_cleanup_incomplete:.*partial_comp_not_deleted"):
+        run(env, {"kind": "sharpen", "clip_id": "v1"})
+    assert v.active_comp == "Composition 1"  # previous was still re-activated
+
+
+def test_sharpen_with_several_comps_needs_restore_comp(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    with pytest.raises(ValueError, match="ambiguous_active_comp_pass_restore_comp"):
+        run(env, {"kind": "sharpen", "clip_id": "v1"})
+    assert v.GetFusionCompNameList() == ["Composition 1", "Composition 2"]
+    with pytest.raises(ValueError, match="restore_comp_not_found"):
+        run(env, {"kind": "sharpen", "clip_id": "v1", "restore_comp": "nope"})
+    v.fail_tool = ("Sharpen", "Amount")
+    with pytest.raises(RuntimeError, match="rolled_back"):
+        run(env, {"kind": "sharpen", "clip_id": "v1", "restore_comp": "Composition 1"})
+    assert v.active_comp == "Composition 1" and len(v.comps) == 2
+
+
+def test_sharpen_success_reports_replaced_comp(env):
+    with_comps(env, "Composition 1")
+    out, _ = run(env, {"kind": "sharpen", "clip_id": "v1"})
+    assert out["composition"] == "Composition 2" and out["replaces_active"] == "Composition 1"
+    assert out["kept_compositions"] == ["Composition 1"]
+    assert env["v"].active_comp == "Composition 2"
+
+
+def test_fusion_comp_list_activate_delete_fix_plan(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    out, _ = run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "list"})
+    assert out["comps"] == ["Composition 1", "Composition 2"] and out["active"] is None
+    out, _ = run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "activate",
+                       "name": "Composition 1"})
+    assert v.active_comp == "Composition 1" and out["comp_name_confirmed"] is True
+    out, _ = run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "delete",
+                       "name": "Composition 2"})
+    assert out["comps"] == ["Composition 1"] and v.GetFusionCompNameList() == ["Composition 1"]
+    assert v.active_comp == "Composition 1"
+
+
+def test_fusion_comp_delete_activates_survivor_first_and_refuses_last(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    out, _ = run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "delete",
+                       "name": "Composition 2", "activate_after": "Composition 1"})
+    assert out["activated_before_delete"] == "Composition 1" and v.active_comp == "Composition 1"
+    with pytest.raises(ValueError, match="refuse_to_delete_last_comp"):
+        run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "delete",
+                  "name": "Composition 1"})
+    assert v.GetFusionCompNameList() == ["Composition 1"]
+
+
+def test_fusion_comp_unknown_names_refused_before_mutation(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    for action, name in (("activate", "ghost"), ("delete", "ghost")):
+        with pytest.raises(ValueError, match="comp_not_found:ghost"):
+            run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": action, "name": name})
+    with pytest.raises(ValueError, match="activate_after_not_found"):
+        run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "delete",
+                  "name": "Composition 2", "activate_after": "ghost"})
+    assert v.GetFusionCompNameList() == ["Composition 1", "Composition 2"]
+    assert v.active_comp == "Composition 2"
+
+
+def test_fusion_comp_delete_readback_failure_is_reported(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    v.delete_comp_ok = False
+    with pytest.raises(RuntimeError, match="api_rejected_or_unverified"):
+        run(env, {"kind": "fusion_comp", "clip_id": "v1", "action": "delete",
+                  "name": "Composition 2"})
+
+
+def test_fusion_comp_refused_on_original_timeline_even_for_list(env):
+    v = with_comps(env, "Composition 1", "Composition 2")
+    for action in ({"action": "list"}, {"action": "activate", "name": "Composition 1"},
+                   {"action": "delete", "name": "Composition 2"}):
+        with pytest.raises(PermissionError):
+            run(env, {"kind": "fusion_comp", "clip_id": "v1", **action}, timeline_id="original")
+    assert v.GetFusionCompNameList() == ["Composition 1", "Composition 2"]
+
+
+def test_fusion_comp_validation():
+    for bad in (
+        {"action": "list", "name": "x"},
+        {"action": "activate"},
+        {"action": "delete"},
+        {"action": "activate", "name": "a", "activate_after": "b"},
+        {"action": "delete", "name": "a", "activate_after": "a"},
+        {"action": "rename", "name": "a"},
+        {"action": "delete", "name": ""},
+    ):
+        with pytest.raises(Exception):
+            ACTION.validate_python({"kind": "fusion_comp", "clip_id": "v", **bad})
+
+
+def test_fusion_inspect_lists_comp_names(env):
+    with_comps(env, "Composition 1", "Composition 2")
+    out = env["adapter"].inspect(
+        __import__("grokbot_davinci.protocol", fromlist=["Inspection"]).Inspection(
+            domain="fusion", clip_id="v1"
+        )
+    )
+    assert out["comp_names"] == ["Composition 1", "Composition 2"] and out["comp_count"] == 2
+    assert out["active_comp"] is None and "active_comp_note" in out
