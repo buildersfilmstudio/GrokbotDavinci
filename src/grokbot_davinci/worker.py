@@ -209,12 +209,14 @@ class Worker:
         elif job.operation in ("edit", "inspect", "prepare"):
             # Backup + import + readback is one finite, at-most-once operation.
             # Only project copying gets a15s ceiling; every other native call stays8s.
-            bound = (
-                15
+            from .timeline_edits import SLOW_KINDS
+
+            action_kind = (
+                job.payload.get("action", {}).get("kind")
                 if job.operation == "edit"
-                and job.payload.get("action", {}).get("kind") == "copy_project"
-                else 8
+                else None
             )
+            bound = 15 if action_kind == "copy_project" else SLOW_KINDS.get(action_kind, 8)
             result = self.reader(
                 job.operation, min(bound, remaining - 1), job.payload, self.policy
             )

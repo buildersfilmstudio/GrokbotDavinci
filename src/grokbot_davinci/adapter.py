@@ -135,6 +135,19 @@ class ResolveAdapter:
             }
         return self.cap_size_bins(out)
 
+    def cap_generic(self, out):
+        """Trim the largest list/dict values until the result fits the relay cap."""
+        import json
+
+        def size():
+            return len(json.dumps(out, separators=(",", ":")))
+
+        for key in ("markers", "properties", "effects", "fusion_comps", "linked_items"):
+            if size() <= self.RESULT_BUDGET:
+                break
+            out[key] = "omitted_for_size"
+        return out
+
     def cap_size_bins(self, out):
         import json
 
@@ -161,7 +174,19 @@ class ResolveAdapter:
         if request.domain == "capabilities":
             return {
                 "version": self.text(r.GetVersionString()),
-                "read_domains": ["inventory", "audio", "fusion", "render", "bins"],
+                "read_domains": [
+                    "inventory",
+                    "audio",
+                    "fusion",
+                    "render",
+                    "bins",
+                    "api_probe",
+                    "effects",
+                    "item",
+                    "grade",
+                    "frame",
+                    "thumbnails",
+                ],
                 "edit_kinds": [
                     "copy_timeline",
                     "copy_project",
@@ -180,10 +205,33 @@ class ResolveAdapter:
                     "queue_render",
                     "start_render",
                     "bin",
+                    "clip",
+                    "delete_clips",
+                    "trim",
+                    "move",
+                    "fades",
+                    "audio",
+                    "transition",
+                    "speed",
+                    "effect",
+                    "sharpen",
+                    "clip_props",
+                    "grade",
+                    "normalize",
                 ],
                 "minimum_versions": {
                     "voice_isolation": "20.1",
                     "fairlight_preset": "20.2.2",
+                    "fades": "21.1",
+                    "audio": "21.1",
+                    "transition": "21.1",
+                    "speed": "21.1",
+                    "clip_props": "21.1",
+                    "effect": "21.1.2",
+                    "trim": "21.1.2",
+                    "move": "21.1.2",
+                    "normalize": "21.1 (experimental)",
+                    "frame/thumbnails/item/grade reads": "21.1.2 (cdl: 21.2)",
                 },
                 "note": "Availability is checked again at execution; this is not GUI parity or a live feature test.",
             }
@@ -192,6 +240,10 @@ class ResolveAdapter:
         if request.domain == "bins":
             return self.bins(p, request)
         t = p.GetCurrentTimeline()
+        if request.domain in ("api_probe", "effects"):
+            from . import inspect_ext
+
+            return getattr(inspect_ext, request.domain)(self, p, t, request)
         if request.domain == "render":
             return {
                 "formats": p.GetRenderFormats(),
@@ -202,6 +254,10 @@ class ResolveAdapter:
             }
         if not t:
             return {"available": False, "project_id": uid(p)}
+        if request.domain in ("item", "grade", "frame", "thumbnails"):
+            from . import inspect_ext
+
+            return getattr(inspect_ext, request.domain)(self, p, t, request)
         if request.domain == "inventory":
             def page(items, offset, limit):
                 chunk = items[offset : offset + limit]
@@ -209,12 +265,24 @@ class ResolveAdapter:
                 return chunk, len(items), nxt
 
             def clip_row(c):
-                return {
+                row = {
                     "id": uid(c),
                     "name": self.text(c.GetName()),
                     "start": c.GetStart(),
                     "end": c.GetEnd(),
                 }
+                # Only disabled clips carry the flag, to keep pages small.
+                if getattr(c, "GetClipEnabled", lambda: True)() is False:
+                    row["disabled"] = True
+                return row
+
+            def track_state(kind, index):
+                state = {}
+                for key, name in (("enabled", "GetIsTrackEnabled"), ("locked", "GetIsTrackLocked")):
+                    value = getattr(t, name, lambda *_: None)(kind, index)
+                    if isinstance(value, bool):
+                        state[key] = value
+                return state
 
             tracks = []
             if request.track_type is not None:
@@ -239,6 +307,7 @@ class ResolveAdapter:
                         "type": kind,
                         "index": index,
                         "name": self.text(t.GetTrackName(kind, index)),
+                        **track_state(kind, index),
                         "clips": [clip_row(c) for c in chunk],
                         "total": total,
                         "offset": offset,

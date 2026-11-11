@@ -30,7 +30,20 @@ inspection = {
     "required": ["domain"],
     "properties": {
         "domain": {
-            "enum": ["capabilities", "inventory", "audio", "fusion", "render", "bins"]
+            "enum": [
+                "capabilities",
+                "inventory",
+                "audio",
+                "fusion",
+                "render",
+                "bins",
+                "api_probe",
+                "effects",
+                "item",
+                "grade",
+                "frame",
+                "thumbnails",
+            ]
         },
         "clip_id": {"type": "string", "pattern": "^[A-Za-z0-9_:-]{1,128}$"},
         "track_type": {"enum": ["video", "audio"]},
@@ -40,6 +53,23 @@ inspection = {
         "media_offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
         "media_limit": {"type": "integer", "minimum": 1, "maximum": 200},
         "bin_path": {"type": "array", "maxItems": 8, "items": BIN_NAME},
+        "frame": {"type": "integer", "minimum": 0, "maximum": 100000000},
+        "frames": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {"type": "integer", "minimum": 0, "maximum": 100000000},
+        },
+        "max_dimension": {"type": "integer", "minimum": 64, "maximum": 1920},
+        "quality": {"type": "integer", "minimum": 1, "maximum": 100},
+        "roi": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {"type": "number", "minimum": 0, "maximum": 1},
+        },
+        "media_type": {"enum": ["video", "audio"]},
+        "query": {"type": "string", "minLength": 1, "maxLength": 64},
     },
     "dependencies": {
         "track_type": ["track_index"],

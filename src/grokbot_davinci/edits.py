@@ -360,6 +360,268 @@ class BinEdit(StrictModel):
                 raise ValueError("duplicate bin paths")
         return self
 
+ClipColorName = Literal[
+    "Orange", "Apricot", "Yellow", "Lime", "Olive", "Green", "Teal", "Navy",
+    "Blue", "Purple", "Violet", "Pink", "Tan", "Beige", "Brown", "Chocolate",
+]
+FlagColorName = Literal[
+    "Blue", "Cyan", "Green", "Yellow", "Red", "Pink", "Purple", "Fuchsia",
+    "Rose", "Lavender", "Sky", "Mint", "Lemon", "Sand", "Cocoa", "Cream",
+]
+Float = Annotated[float, Field(allow_inf_nan=False)]
+EffectId = Annotated[
+    str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_. :+/()-]+$")
+]
+ClipIds = Annotated[
+    list[Identifier], Field(min_length=1, max_length=50)
+]
+
+
+def _unique(values):
+    if len(set(values)) != len(values):
+        raise ValueError("duplicate ids")
+
+
+class ClipEdit(StrictModel):
+    """Enable/disable, clip color, name or a flag on one clip (working copy only)."""
+
+    kind: Literal["clip"]
+    clip_id: Identifier
+    enabled: bool | None = None
+    color: ClipColorName | Literal["none"] | None = None
+    name: Name | None = None
+    flag: FlagColorName | None = None
+
+    @model_validator(mode="after")
+    def something(self):
+        if all(v is None for v in (self.enabled, self.color, self.name, self.flag)):
+            raise ValueError("clip edit needs enabled, color, name or flag")
+        return self
+
+
+class DeleteClips(StrictModel):
+    """Remove clips from the registered working copy only. Never touches media or originals."""
+
+    kind: Literal["delete_clips"]
+    clip_ids: ClipIds
+    ripple: bool = False
+
+    @model_validator(mode="after")
+    def unique(self):
+        _unique(self.clip_ids)
+        return self
+
+
+class Trim(StrictModel):
+    """Trim in (positive) or extend (negative) the head and/or tail of a clip."""
+
+    kind: Literal["trim"]
+    clip_id: Identifier
+    head_frames: int = Field(default=0, ge=-1000000, le=1000000)
+    tail_frames: int = Field(default=0, ge=-1000000, le=1000000)
+    update_linked: bool = True
+
+    @model_validator(mode="after")
+    def something(self):
+        if self.head_frames == 0 and self.tail_frames == 0:
+            raise ValueError("trim needs a non-zero head_frames or tail_frames")
+        return self
+
+
+class Move(StrictModel):
+    """Move clips (leftmost one lands on start_frame, others keep their offsets)."""
+
+    kind: Literal["move"]
+    clip_ids: ClipIds
+    start_frame: Frame | None = None
+    track_index: int | None = Field(default=None, ge=1, le=128)
+    move_linked: bool = True
+
+    @model_validator(mode="after")
+    def something(self):
+        _unique(self.clip_ids)
+        if self.start_frame is None and self.track_index is None:
+            raise ValueError("move needs start_frame and/or track_index")
+        return self
+
+
+class Fades(StrictModel):
+    """Fade in/out durations in frames on a clip's video or audio fader."""
+
+    kind: Literal["fades"]
+    clip_id: Identifier
+    fade_in: int | None = Field(default=None, ge=0, le=100000)
+    fade_out: int | None = Field(default=None, ge=0, le=100000)
+
+    @model_validator(mode="after")
+    def something(self):
+        if self.fade_in is None and self.fade_out is None:
+            raise ValueError("fades needs fade_in and/or fade_out")
+        return self
+
+
+class AudioProps(StrictModel):
+    """Native Inspector audio properties of an audio clip (Resolve 21.1+)."""
+
+    kind: Literal["audio"]
+    clip_id: Identifier
+    volume_db: float | None = Field(default=None, ge=-100, le=30, allow_inf_nan=False)
+    pan: float | None = Field(default=None, ge=-100, le=100, allow_inf_nan=False)
+    pitch_semitones: float | None = Field(default=None, ge=-24, le=24, allow_inf_nan=False)
+    pitch_cents: float | None = Field(default=None, ge=-100, le=100, allow_inf_nan=False)
+    voice_isolation_enabled: bool | None = None
+    voice_isolation_amount: int | None = Field(default=None, ge=0, le=100)
+    dialogue_leveler_enabled: bool | None = None
+    dialogue_leveler_output_gain_db: float | None = Field(
+        default=None, ge=0, le=6, allow_inf_nan=False
+    )
+
+    @model_validator(mode="after")
+    def something(self):
+        if all(
+            getattr(self, f) is None for f in type(self).model_fields if f not in ("kind", "clip_id")
+        ):
+            raise ValueError("audio needs at least one property")
+        return self
+
+
+class Transition(StrictModel):
+    """Add a transition at the start or end of a clip (needs handle frames)."""
+
+    kind: Literal["transition"]
+    clip_id: Identifier
+    type: Annotated[
+        str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9 +./()-]+$")
+    ]
+    category: Literal["simple", "fusion", "ofx", "audio"] = "simple"
+    position: Literal["start", "end"]
+    alignment: Literal["left", "center", "right"] = "center"
+    duration: int | None = Field(default=None, ge=1, le=1000)
+
+
+class Speed(StrictModel):
+    kind: Literal["speed"]
+    clip_id: Identifier
+    percentage: float = Field(ge=0, le=1000, allow_inf_nan=False)
+    pitch_correction: bool | None = None
+    stretch_keyframes: bool = False
+    ripple: bool = False
+
+
+class EffectEdit(StrictModel):
+    """Apply, remove or enable/disable a Fusion/OFX/audio effect on a clip."""
+
+    kind: Literal["effect"]
+    clip_id: Identifier
+    action: Literal["add", "remove", "enable"]
+    category: Literal["fusion", "ofx", "audio"]
+    effect_id: EffectId | None = None
+    index: int | None = Field(default=None, ge=1, le=64)
+    enabled: bool | None = None
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.action == "add":
+            if self.effect_id is None or self.index is not None or self.enabled is not None:
+                raise ValueError("add needs effect_id only")
+        elif self.action == "remove":
+            if self.index is None or self.effect_id is not None or self.enabled is not None:
+                raise ValueError("remove needs index only")
+        else:
+            if self.index is None or self.enabled is None or self.effect_id is not None:
+                raise ValueError("enable needs index and enabled")
+        return self
+
+
+class RectMask(StrictModel):
+    center_x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    center_y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    width: float = Field(gt=0, le=2, allow_inf_nan=False)
+    height: float = Field(gt=0, le=2, allow_inf_nan=False)
+    soft_edge: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
+    invert: bool = False
+
+
+class Sharpen(StrictModel):
+    """Sharpen a clip with a new Fusion comp (MediaIn -> tool -> MediaOut), optionally masked."""
+
+    kind: Literal["sharpen"]
+    clip_id: Identifier
+    tool: Literal["Sharpen", "UnsharpMask"] = "Sharpen"
+    amount: float = Field(default=0.5, ge=0, le=10, allow_inf_nan=False)
+    kernel_size: float = Field(default=10.0, ge=0, le=100, allow_inf_nan=False)
+    gain: float = Field(default=1.0, ge=0, le=10, allow_inf_nan=False)
+    threshold: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
+    mask: RectMask | None = None
+
+
+class ClipProps(StrictModel):
+    """Video Inspector properties: crop, flip, composite, retime/scaling/resize filter."""
+
+    kind: Literal["clip_props"]
+    clip_id: Identifier
+    crop_left: float | None = Field(default=None, ge=0, le=20000, allow_inf_nan=False)
+    crop_right: float | None = Field(default=None, ge=0, le=20000, allow_inf_nan=False)
+    crop_top: float | None = Field(default=None, ge=0, le=20000, allow_inf_nan=False)
+    crop_bottom: float | None = Field(default=None, ge=0, le=20000, allow_inf_nan=False)
+    crop_softness: float | None = Field(default=None, ge=-100, le=100, allow_inf_nan=False)
+    flip_x: bool | None = None
+    flip_y: bool | None = None
+    composite_mode: int | None = Field(default=None, ge=0, le=40)
+    opacity: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+    distortion: float | None = Field(default=None, ge=-1, le=1, allow_inf_nan=False)
+    retime_process: int | None = Field(default=None, ge=0, le=3)
+    motion_estimation: int | None = Field(default=None, ge=0, le=7)
+    scaling: int | None = Field(default=None, ge=0, le=4)
+    resize_filter: int | None = Field(default=None, ge=0, le=15)
+
+    @model_validator(mode="after")
+    def something(self):
+        if all(
+            getattr(self, f) is None for f in type(self).model_fields if f not in ("kind", "clip_id")
+        ):
+            raise ValueError("clip_props needs at least one property")
+        return self
+
+
+class Grade(StrictModel):
+    """Copy a clip's grade onto others, or apply an exported DRX still, in a new color version."""
+
+    kind: Literal["grade"]
+    action: Literal["copy", "drx"]
+    source_clip_id: Identifier | None = None
+    clip_ids: ClipIds
+    path: str | None = Field(default=None, min_length=1, max_length=4096)
+    grade_mode: int = Field(default=0, ge=0, le=2)
+
+    @model_validator(mode="after")
+    def shape(self):
+        _unique(self.clip_ids)
+        if self.action == "copy":
+            if self.source_clip_id is None or self.path is not None:
+                raise ValueError("copy needs source_clip_id only")
+            if self.source_clip_id in self.clip_ids:
+                raise ValueError("source clip cannot be a target")
+        elif self.path is None or self.source_clip_id is not None:
+            raise ValueError("drx needs path only")
+        return self
+
+
+class Normalize(StrictModel):
+    """Experimental: Timeline.NormalizeAudioLevel on audio clips (can be slow)."""
+
+    kind: Literal["normalize"]
+    clip_ids: Annotated[list[Identifier], Field(min_length=1, max_length=20)]
+    mode: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9 +./()-]+$")]
+    target_level: float | None = Field(default=None, ge=-100, le=0, allow_inf_nan=False)
+    target_loudness: float | None = Field(default=None, ge=-100, le=0, allow_inf_nan=False)
+    level_mode: Literal["relative", "independent"] = "relative"
+
+    @model_validator(mode="after")
+    def unique(self):
+        _unique(self.clip_ids)
+        return self
+
 
 Action = Annotated[
     CopyTimeline
@@ -378,7 +640,20 @@ Action = Annotated[
     | FusionBuild
     | QueueRender
     | StartRender
-    | BinEdit,
+    | BinEdit
+    | ClipEdit
+    | DeleteClips
+    | Trim
+    | Move
+    | Fades
+    | AudioProps
+    | Transition
+    | Speed
+    | EffectEdit
+    | Sharpen
+    | ClipProps
+    | Grade
+    | Normalize,
     Field(discriminator="kind"),
 ]
 ACTION = TypeAdapter(Action)

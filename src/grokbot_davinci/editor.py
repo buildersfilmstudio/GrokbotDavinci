@@ -229,6 +229,10 @@ class Editor:
             store.close()
 
     def preflight(self, p, t, a):
+        from . import timeline_edits
+
+        if a.kind in timeline_edits.EXT_KINDS:
+            return timeline_edits.preflight(self, p, t, a)
         if a.kind in ("copy_project", "relink_media"):
             from .relink import preflight
 
@@ -449,7 +453,11 @@ class Editor:
         }
 
     def apply(self, p, t, a, plan, store):
+        from . import timeline_edits
+
         kind = a.kind
+        if kind in timeline_edits.EXT_KINDS:
+            return timeline_edits.apply(self, p, t, a, plan)
         if kind in ("copy_project", "relink_media"):
             from .relink import apply
 

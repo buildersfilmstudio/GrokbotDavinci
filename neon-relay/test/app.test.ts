@@ -166,6 +166,67 @@ test("Python and Node RFC8785 digests agree for defaults, decimals and Unicode",
   for (const f of fixtures) assert.equal(hash(canonicalize(f.plan)!), f.digest);
 });
 
+test("prepare_edit accepts every 0.9.0 kind and rejects script-shaped junk", async () => {
+  const seen: any[] = [];
+  const app = createApp(
+    {
+      clientBudget: async () => {},
+      enqueue: async (_op: string, payload: any) => {
+        seen.push(payload);
+        return "job";
+      },
+      result: async () => ({ ok: true, result: { plan: {}, digest: "x" } }),
+    } as unknown as Store,
+    cfg,
+  );
+  const call = async (action: any) => {
+    const r = await app.fetch(
+      req("/mcp", cfg.clientToken, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "prepare_edit",
+          arguments: { project_id: "p", timeline_id: "t", action },
+        },
+      }),
+    );
+    return (await r.json()) as any;
+  };
+  const good = [
+    { kind: "clip", clip_id: "a", enabled: false, color: "Teal" },
+    { kind: "delete_clips", clip_ids: ["a", "b"], ripple: true },
+    { kind: "trim", clip_id: "a", head_frames: 4, tail_frames: -2 },
+    { kind: "move", clip_ids: ["a"], start_frame: 100 },
+    { kind: "fades", clip_id: "a", fade_in: 6, fade_out: 6 },
+    { kind: "audio", clip_id: "a", volume_db: -3.5, pan: 0 },
+    { kind: "transition", clip_id: "a", type: "Cross Dissolve", position: "end", duration: 12 },
+    { kind: "speed", clip_id: "a", percentage: 50 },
+    { kind: "effect", clip_id: "a", action: "add", category: "ofx", effect_id: "x" },
+    { kind: "sharpen", clip_id: "a", tool: "UnsharpMask", mask: { center_x: 0.5, center_y: 0.5, width: 0.4, height: 0.4 } },
+    { kind: "clip_props", clip_id: "a", resize_filter: 1 },
+    { kind: "grade", action: "copy", source_clip_id: "a", clip_ids: ["b"] },
+    { kind: "normalize", clip_ids: ["a"], mode: "Sample Peak Program" },
+  ];
+  for (const action of good) {
+    const r = await call(action);
+    assert.ok(!r.result?.isError && !r.error, JSON.stringify(action) + JSON.stringify(r));
+  }
+  const n = seen.length;
+  for (const bad of [
+    { kind: "delete_clips", clip_ids: [] },
+    { kind: "fades", clip_id: "a", fade_in: -1 },
+    { kind: "audio", clip_id: "a", volume_db: 99 },
+    { kind: "speed", clip_id: "a", percentage: 99999 },
+    { kind: "sharpen", clip_id: "a", tool: "Blur" },
+    { kind: "script", code: "os.system('x')" },
+  ]) {
+    const r: any = await call(bad);
+    assert.ok(r.error || r.result?.isError, JSON.stringify(bad));
+  }
+  assert.equal(seen.length, n);
+});
+
 test("typed prepare and exact-confirm execute preserve plan and failure status", async () => {
   const { readFile } = await import("node:fs/promises");
   const fixtures = JSON.parse(
@@ -333,8 +394,23 @@ test("inspect_resolve passes track paging and bins args to the worker, rejects j
   const bins = { domain: "bins", bin_path: ["Footage", "Cam A"], offset: 0, limit: 50 };
   assert.ok(!(await call(bins)).result.isError);
   assert.deepEqual(seen.at(-1), bins);
+  for (const good of [
+    { domain: "frame", frame: 120, clip_id: "abc", max_dimension: 640, quality: 60, roi: [0.1, 0.2, 0.5, 0.5] },
+    { domain: "thumbnails", frames: [0, 10, 20] },
+    { domain: "item", clip_id: "abc" },
+    { domain: "grade", clip_id: "abc" },
+    { domain: "effects", query: "sharp", media_type: "audio" },
+    { domain: "api_probe" },
+  ]) {
+    assert.ok(!(await call(good)).result.isError, JSON.stringify(good));
+    assert.deepEqual(seen.at(-1), good);
+  }
   const n = seen.length;
   for (const bad of [
+    { domain: "frame", frame: 1, max_dimension: 5000 },
+    { domain: "thumbnails", frames: Array.from({ length: 17 }, (_, i) => i) },
+    { domain: "effects", media_type: "photo" },
+    { domain: "api_probe", roi: [0, 0, 1] },
     { domain: "inventory", limit: 201 },
     { domain: "inventory", track_type: "video" },
     { domain: "bins", bin_path: ["a/b"] },

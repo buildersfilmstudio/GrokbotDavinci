@@ -21,7 +21,7 @@
   "name": "grokbot-davinci-neon",
   "private": true,
   "type": "module",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "check": "tsc --noEmit",

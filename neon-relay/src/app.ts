@@ -222,13 +222,13 @@ export function createApp(store: Store, cfg: Config) {
           })),
           {
             name: "inspect_resolve",
-            description: "Read-only scoped API inventory. domain=inventory pages one track with track_type+track_index+offset+limit (<=200 clips per call, ids included); domain=bins lists the Media Pool bin tree (optionally one bin's items via bin_path).",
+            description: "Read-only scoped API inventory. domain=inventory pages one track with track_type+track_index+offset+limit (<=200 clips per call, ids included, disabled clips flagged, track enabled/locked); domain=bins lists the Media Pool bin tree (optionally one bin's items via bin_path); domain=item (clip_id) reads type, offsets, fades, speed, properties incl. audio volume/pan, effects; domain=grade (clip_id) reads color versions, nodes, labels, enabled state and ASC CDL per node; domain=frame (frame, optional clip_id, max_dimension, quality, roi) returns a base64 JPEG of a timeline or clip frame for visual checks; domain=thumbnails (frames[]) returns a contact-sheet JPEG; domain=effects lists available Fusion/OFX/audio effects (query, media_type); domain=api_probe reports which Resolve API methods this Resolve build actually has.",
             inputSchema: inspectSchema,
           },
           {
             name: "prepare_edit",
             description:
-              "Validate a typed scoped edit on the Mac and return exact plan/digest. Does not edit or grant approval. Supports 17 kinds: copy_project, relink_media, copy_timeline, track, append_clip, transform, marker, title, import_media, voice_isolation, fairlight_preset, cdl, lut, fusion_build, queue_render, start_render, bin (create a Media Pool bin; move media items, timelines or bins into a bin; never deletes).",
+              "Validate a typed scoped edit on the Mac and return exact plan/digest. Does not edit or grant approval. Supports 30 kinds: copy_project, relink_media, copy_timeline, track, append_clip, transform, marker, title, import_media, voice_isolation, fairlight_preset, cdl, lut, fusion_build, queue_render, start_render, bin (create a Media Pool bin; move media items, timelines or bins into a bin; never deletes), and clip-level edits that run on registered working copies only: clip (enable/disable, color, name, flag), delete_clips (working copy only, optional ripple), trim (head/tail frames), move (frame/track), fades (audio or video fade in/out frames), audio (volume dB, pan, pitch, voice isolation, dialogue leveler), transition (type/category/position/alignment/duration), speed, effect (add/remove/enable Fusion/OFX/audio effects by id from the effects domain), sharpen (Fusion Sharpen or UnsharpMask on a clip, optional rectangle mask), clip_props (crop, flip, composite, opacity, distortion, retime/scaling/resize filter), grade (copy grade between clips or apply an exported DRX, in a new color version), normalize (experimental audio normalize).",
             inputSchema: schemas.preparation,
           },
           {

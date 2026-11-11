@@ -75,6 +75,138 @@
         "title": "AppendClip",
         "type": "object"
       },
+      "AudioProps": {
+        "additionalProperties": false,
+        "description": "Native Inspector audio properties of an audio clip (Resolve 21.1+).",
+        "properties": {
+          "kind": {
+            "const": "audio",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "volume_db": {
+            "anyOf": [
+              {
+                "maximum": 30,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Volume Db"
+          },
+          "pan": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pan"
+          },
+          "pitch_semitones": {
+            "anyOf": [
+              {
+                "maximum": 24,
+                "minimum": -24,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Semitones"
+          },
+          "pitch_cents": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Cents"
+          },
+          "voice_isolation_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Voice Isolation Enabled"
+          },
+          "voice_isolation_amount": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Voice Isolation Amount"
+          },
+          "dialogue_leveler_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dialogue Leveler Enabled"
+          },
+          "dialogue_leveler_output_gain_db": {
+            "anyOf": [
+              {
+                "maximum": 6,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dialogue Leveler Output Gain Db"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "AudioProps",
+        "type": "object"
+      },
       "BinEdit": {
         "additionalProperties": false,
         "description": "Create a Media Pool bin, or move items/timelines/bins into one. Never deletes.\n\nBins are addressed by name path below the Media Pool root (empty list = root).",
@@ -244,6 +376,336 @@
         "title": "CDL",
         "type": "object"
       },
+      "ClipEdit": {
+        "additionalProperties": false,
+        "description": "Enable/disable, clip color, name or a flag on one clip (working copy only).",
+        "properties": {
+          "kind": {
+            "const": "clip",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Orange",
+                  "Apricot",
+                  "Yellow",
+                  "Lime",
+                  "Olive",
+                  "Green",
+                  "Teal",
+                  "Navy",
+                  "Blue",
+                  "Purple",
+                  "Violet",
+                  "Pink",
+                  "Tan",
+                  "Beige",
+                  "Brown",
+                  "Chocolate"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Color"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Blue",
+                  "Cyan",
+                  "Green",
+                  "Yellow",
+                  "Red",
+                  "Pink",
+                  "Purple",
+                  "Fuchsia",
+                  "Rose",
+                  "Lavender",
+                  "Sky",
+                  "Mint",
+                  "Lemon",
+                  "Sand",
+                  "Cocoa",
+                  "Cream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flag"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "ClipEdit",
+        "type": "object"
+      },
+      "ClipProps": {
+        "additionalProperties": false,
+        "description": "Video Inspector properties: crop, flip, composite, retime/scaling/resize filter.",
+        "properties": {
+          "kind": {
+            "const": "clip_props",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "crop_left": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Left"
+          },
+          "crop_right": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Right"
+          },
+          "crop_top": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Top"
+          },
+          "crop_bottom": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Bottom"
+          },
+          "crop_softness": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Softness"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip Y"
+          },
+          "composite_mode": {
+            "anyOf": [
+              {
+                "maximum": 40,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Composite Mode"
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Opacity"
+          },
+          "distortion": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distortion"
+          },
+          "retime_process": {
+            "anyOf": [
+              {
+                "maximum": 3,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retime Process"
+          },
+          "motion_estimation": {
+            "anyOf": [
+              {
+                "maximum": 7,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Motion Estimation"
+          },
+          "scaling": {
+            "anyOf": [
+              {
+                "maximum": 4,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scaling"
+          },
+          "resize_filter": {
+            "anyOf": [
+              {
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resize Filter"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "ClipProps",
+        "type": "object"
+      },
       "CopyProject": {
         "additionalProperties": false,
         "properties": {
@@ -295,6 +757,40 @@
         "title": "CopyTimeline",
         "type": "object"
       },
+      "DeleteClips": {
+        "additionalProperties": false,
+        "description": "Remove clips from the registered working copy only. Never touches media or originals.",
+        "properties": {
+          "kind": {
+            "const": "delete_clips",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "ripple": {
+            "default": false,
+            "title": "Ripple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids"
+        ],
+        "title": "DeleteClips",
+        "type": "object"
+      },
       "Edge": {
         "additionalProperties": false,
         "properties": {
@@ -320,6 +816,143 @@
           "input"
         ],
         "title": "Edge",
+        "type": "object"
+      },
+      "EffectEdit": {
+        "additionalProperties": false,
+        "description": "Apply, remove or enable/disable a Fusion/OFX/audio effect on a clip.",
+        "properties": {
+          "kind": {
+            "const": "effect",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "add",
+              "remove",
+              "enable"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "fusion",
+              "ofx",
+              "audio"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "effect_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_. :+/()-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effect Id"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Index"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "action",
+          "category"
+        ],
+        "title": "EffectEdit",
+        "type": "object"
+      },
+      "Fades": {
+        "additionalProperties": false,
+        "description": "Fade in/out durations in frames on a clip's video or audio fader.",
+        "properties": {
+          "kind": {
+            "const": "fades",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "fade_in": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fade In"
+          },
+          "fade_out": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fade Out"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Fades",
         "type": "object"
       },
       "FairlightPreset": {
@@ -384,6 +1017,80 @@
           "edges"
         ],
         "title": "FusionBuild",
+        "type": "object"
+      },
+      "Grade": {
+        "additionalProperties": false,
+        "description": "Copy a clip's grade onto others, or apply an exported DRX still, in a new color version.",
+        "properties": {
+          "kind": {
+            "const": "grade",
+            "title": "Kind",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "copy",
+              "drx"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "source_clip_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Clip Id"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          },
+          "grade_mode": {
+            "default": 0,
+            "maximum": 2,
+            "minimum": 0,
+            "title": "Grade Mode",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "action",
+          "clip_ids"
+        ],
+        "title": "Grade",
         "type": "object"
       },
       "ImportMedia": {
@@ -526,6 +1233,68 @@
         "title": "Marker",
         "type": "object"
       },
+      "Move": {
+        "additionalProperties": false,
+        "description": "Move clips (leftmost one lands on start_frame, others keep their offsets).",
+        "properties": {
+          "kind": {
+            "const": "move",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "start_frame": {
+            "anyOf": [
+              {
+                "maximum": 100000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Frame"
+          },
+          "track_index": {
+            "anyOf": [
+              {
+                "maximum": 128,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track Index"
+          },
+          "move_linked": {
+            "default": true,
+            "title": "Move Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids"
+        ],
+        "title": "Move",
+        "type": "object"
+      },
       "Node": {
         "additionalProperties": false,
         "properties": {
@@ -583,6 +1352,80 @@
           "tool"
         ],
         "title": "Node",
+        "type": "object"
+      },
+      "Normalize": {
+        "additionalProperties": false,
+        "description": "Experimental: Timeline.NormalizeAudioLevel on audio clips (can be slow).",
+        "properties": {
+          "kind": {
+            "const": "normalize",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "mode": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9 +./()-]+$",
+            "title": "Mode",
+            "type": "string"
+          },
+          "target_level": {
+            "anyOf": [
+              {
+                "maximum": 0,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Level"
+          },
+          "target_loudness": {
+            "anyOf": [
+              {
+                "maximum": 0,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Loudness"
+          },
+          "level_mode": {
+            "default": "relative",
+            "enum": [
+              "relative",
+              "independent"
+            ],
+            "title": "Level Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids",
+          "mode"
+        ],
+        "title": "Normalize",
         "type": "object"
       },
       "Point": {
@@ -676,6 +1519,55 @@
         "title": "QueueRender",
         "type": "object"
       },
+      "RectMask": {
+        "additionalProperties": false,
+        "properties": {
+          "center_x": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Center X",
+            "type": "number"
+          },
+          "center_y": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Center Y",
+            "type": "number"
+          },
+          "width": {
+            "exclusiveMinimum": 0,
+            "maximum": 2,
+            "title": "Width",
+            "type": "number"
+          },
+          "height": {
+            "exclusiveMinimum": 0,
+            "maximum": 2,
+            "title": "Height",
+            "type": "number"
+          },
+          "soft_edge": {
+            "default": 0.0,
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Soft Edge",
+            "type": "number"
+          },
+          "invert": {
+            "default": false,
+            "title": "Invert",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "center_x",
+          "center_y",
+          "width",
+          "height"
+        ],
+        "title": "RectMask",
+        "type": "object"
+      },
       "RelinkMedia": {
         "additionalProperties": false,
         "properties": {
@@ -751,6 +1643,130 @@
           "expected_codec"
         ],
         "title": "RelinkMedia",
+        "type": "object"
+      },
+      "Sharpen": {
+        "additionalProperties": false,
+        "description": "Sharpen a clip with a new Fusion comp (MediaIn -> tool -> MediaOut), optionally masked.",
+        "properties": {
+          "kind": {
+            "const": "sharpen",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "tool": {
+            "default": "Sharpen",
+            "enum": [
+              "Sharpen",
+              "UnsharpMask"
+            ],
+            "title": "Tool",
+            "type": "string"
+          },
+          "amount": {
+            "default": 0.5,
+            "maximum": 10,
+            "minimum": 0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "kernel_size": {
+            "default": 10.0,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Kernel Size",
+            "type": "number"
+          },
+          "gain": {
+            "default": 1.0,
+            "maximum": 10,
+            "minimum": 0,
+            "title": "Gain",
+            "type": "number"
+          },
+          "threshold": {
+            "default": 0.0,
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "mask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RectMask"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Sharpen",
+        "type": "object"
+      },
+      "Speed": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "speed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "percentage": {
+            "maximum": 1000,
+            "minimum": 0,
+            "title": "Percentage",
+            "type": "number"
+          },
+          "pitch_correction": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Correction"
+          },
+          "stretch_keyframes": {
+            "default": false,
+            "title": "Stretch Keyframes",
+            "type": "boolean"
+          },
+          "ripple": {
+            "default": false,
+            "title": "Ripple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "percentage"
+        ],
+        "title": "Speed",
         "type": "object"
       },
       "StartRender": {
@@ -923,6 +1939,125 @@
         "title": "Transform",
         "type": "object"
       },
+      "Transition": {
+        "additionalProperties": false,
+        "description": "Add a transition at the start or end of a clip (needs handle frames).",
+        "properties": {
+          "kind": {
+            "const": "transition",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9 +./()-]+$",
+            "title": "Type",
+            "type": "string"
+          },
+          "category": {
+            "default": "simple",
+            "enum": [
+              "simple",
+              "fusion",
+              "ofx",
+              "audio"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "alignment": {
+            "default": "center",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Alignment",
+            "type": "string"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "type",
+          "position"
+        ],
+        "title": "Transition",
+        "type": "object"
+      },
+      "Trim": {
+        "additionalProperties": false,
+        "description": "Trim in (positive) or extend (negative) the head and/or tail of a clip.",
+        "properties": {
+          "kind": {
+            "const": "trim",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "head_frames": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Head Frames",
+            "type": "integer"
+          },
+          "tail_frames": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Tail Frames",
+            "type": "integer"
+          },
+          "update_linked": {
+            "default": true,
+            "title": "Update Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Trim",
+        "type": "object"
+      },
       "VoiceIsolation": {
         "additionalProperties": false,
         "properties": {
@@ -978,21 +2113,34 @@
         "discriminator": {
           "mapping": {
             "append_clip": "#/$defs/AppendClip",
+            "audio": "#/$defs/AudioProps",
             "bin": "#/$defs/BinEdit",
             "cdl": "#/$defs/CDL",
+            "clip": "#/$defs/ClipEdit",
+            "clip_props": "#/$defs/ClipProps",
             "copy_project": "#/$defs/CopyProject",
             "copy_timeline": "#/$defs/CopyTimeline",
+            "delete_clips": "#/$defs/DeleteClips",
+            "effect": "#/$defs/EffectEdit",
+            "fades": "#/$defs/Fades",
             "fairlight_preset": "#/$defs/FairlightPreset",
             "fusion_build": "#/$defs/FusionBuild",
+            "grade": "#/$defs/Grade",
             "import_media": "#/$defs/ImportMedia",
             "lut": "#/$defs/LUT",
             "marker": "#/$defs/Marker",
+            "move": "#/$defs/Move",
+            "normalize": "#/$defs/Normalize",
             "queue_render": "#/$defs/QueueRender",
             "relink_media": "#/$defs/RelinkMedia",
+            "sharpen": "#/$defs/Sharpen",
+            "speed": "#/$defs/Speed",
             "start_render": "#/$defs/StartRender",
             "title": "#/$defs/Title",
             "track": "#/$defs/TrackEdit",
             "transform": "#/$defs/Transform",
+            "transition": "#/$defs/Transition",
+            "trim": "#/$defs/Trim",
             "voice_isolation": "#/$defs/VoiceIsolation"
           },
           "propertyName": "kind"
@@ -1048,6 +2196,45 @@
           },
           {
             "$ref": "#/$defs/BinEdit"
+          },
+          {
+            "$ref": "#/$defs/ClipEdit"
+          },
+          {
+            "$ref": "#/$defs/DeleteClips"
+          },
+          {
+            "$ref": "#/$defs/Trim"
+          },
+          {
+            "$ref": "#/$defs/Move"
+          },
+          {
+            "$ref": "#/$defs/Fades"
+          },
+          {
+            "$ref": "#/$defs/AudioProps"
+          },
+          {
+            "$ref": "#/$defs/Transition"
+          },
+          {
+            "$ref": "#/$defs/Speed"
+          },
+          {
+            "$ref": "#/$defs/EffectEdit"
+          },
+          {
+            "$ref": "#/$defs/Sharpen"
+          },
+          {
+            "$ref": "#/$defs/ClipProps"
+          },
+          {
+            "$ref": "#/$defs/Grade"
+          },
+          {
+            "$ref": "#/$defs/Normalize"
           }
         ],
         "title": "Action"
@@ -1152,6 +2339,138 @@
         "title": "AppendClip",
         "type": "object"
       },
+      "AudioProps": {
+        "additionalProperties": false,
+        "description": "Native Inspector audio properties of an audio clip (Resolve 21.1+).",
+        "properties": {
+          "kind": {
+            "const": "audio",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "volume_db": {
+            "anyOf": [
+              {
+                "maximum": 30,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Volume Db"
+          },
+          "pan": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pan"
+          },
+          "pitch_semitones": {
+            "anyOf": [
+              {
+                "maximum": 24,
+                "minimum": -24,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Semitones"
+          },
+          "pitch_cents": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Cents"
+          },
+          "voice_isolation_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Voice Isolation Enabled"
+          },
+          "voice_isolation_amount": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Voice Isolation Amount"
+          },
+          "dialogue_leveler_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dialogue Leveler Enabled"
+          },
+          "dialogue_leveler_output_gain_db": {
+            "anyOf": [
+              {
+                "maximum": 6,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dialogue Leveler Output Gain Db"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "AudioProps",
+        "type": "object"
+      },
       "BinEdit": {
         "additionalProperties": false,
         "description": "Create a Media Pool bin, or move items/timelines/bins into one. Never deletes.\n\nBins are addressed by name path below the Media Pool root (empty list = root).",
@@ -1321,6 +2640,336 @@
         "title": "CDL",
         "type": "object"
       },
+      "ClipEdit": {
+        "additionalProperties": false,
+        "description": "Enable/disable, clip color, name or a flag on one clip (working copy only).",
+        "properties": {
+          "kind": {
+            "const": "clip",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Orange",
+                  "Apricot",
+                  "Yellow",
+                  "Lime",
+                  "Olive",
+                  "Green",
+                  "Teal",
+                  "Navy",
+                  "Blue",
+                  "Purple",
+                  "Violet",
+                  "Pink",
+                  "Tan",
+                  "Beige",
+                  "Brown",
+                  "Chocolate"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Color"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Blue",
+                  "Cyan",
+                  "Green",
+                  "Yellow",
+                  "Red",
+                  "Pink",
+                  "Purple",
+                  "Fuchsia",
+                  "Rose",
+                  "Lavender",
+                  "Sky",
+                  "Mint",
+                  "Lemon",
+                  "Sand",
+                  "Cocoa",
+                  "Cream"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flag"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "ClipEdit",
+        "type": "object"
+      },
+      "ClipProps": {
+        "additionalProperties": false,
+        "description": "Video Inspector properties: crop, flip, composite, retime/scaling/resize filter.",
+        "properties": {
+          "kind": {
+            "const": "clip_props",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "crop_left": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Left"
+          },
+          "crop_right": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Right"
+          },
+          "crop_top": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Top"
+          },
+          "crop_bottom": {
+            "anyOf": [
+              {
+                "maximum": 20000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Bottom"
+          },
+          "crop_softness": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Crop Softness"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip Y"
+          },
+          "composite_mode": {
+            "anyOf": [
+              {
+                "maximum": 40,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Composite Mode"
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Opacity"
+          },
+          "distortion": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distortion"
+          },
+          "retime_process": {
+            "anyOf": [
+              {
+                "maximum": 3,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retime Process"
+          },
+          "motion_estimation": {
+            "anyOf": [
+              {
+                "maximum": 7,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Motion Estimation"
+          },
+          "scaling": {
+            "anyOf": [
+              {
+                "maximum": 4,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scaling"
+          },
+          "resize_filter": {
+            "anyOf": [
+              {
+                "maximum": 15,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resize Filter"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "ClipProps",
+        "type": "object"
+      },
       "CopyProject": {
         "additionalProperties": false,
         "properties": {
@@ -1372,6 +3021,40 @@
         "title": "CopyTimeline",
         "type": "object"
       },
+      "DeleteClips": {
+        "additionalProperties": false,
+        "description": "Remove clips from the registered working copy only. Never touches media or originals.",
+        "properties": {
+          "kind": {
+            "const": "delete_clips",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "ripple": {
+            "default": false,
+            "title": "Ripple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids"
+        ],
+        "title": "DeleteClips",
+        "type": "object"
+      },
       "Edge": {
         "additionalProperties": false,
         "properties": {
@@ -1397,6 +3080,143 @@
           "input"
         ],
         "title": "Edge",
+        "type": "object"
+      },
+      "EffectEdit": {
+        "additionalProperties": false,
+        "description": "Apply, remove or enable/disable a Fusion/OFX/audio effect on a clip.",
+        "properties": {
+          "kind": {
+            "const": "effect",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "add",
+              "remove",
+              "enable"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "fusion",
+              "ofx",
+              "audio"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "effect_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_. :+/()-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effect Id"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Index"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "action",
+          "category"
+        ],
+        "title": "EffectEdit",
+        "type": "object"
+      },
+      "Fades": {
+        "additionalProperties": false,
+        "description": "Fade in/out durations in frames on a clip's video or audio fader.",
+        "properties": {
+          "kind": {
+            "const": "fades",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "fade_in": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fade In"
+          },
+          "fade_out": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fade Out"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Fades",
         "type": "object"
       },
       "FairlightPreset": {
@@ -1461,6 +3281,80 @@
           "edges"
         ],
         "title": "FusionBuild",
+        "type": "object"
+      },
+      "Grade": {
+        "additionalProperties": false,
+        "description": "Copy a clip's grade onto others, or apply an exported DRX still, in a new color version.",
+        "properties": {
+          "kind": {
+            "const": "grade",
+            "title": "Kind",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "copy",
+              "drx"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "source_clip_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Clip Id"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          },
+          "grade_mode": {
+            "default": 0,
+            "maximum": 2,
+            "minimum": 0,
+            "title": "Grade Mode",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "action",
+          "clip_ids"
+        ],
+        "title": "Grade",
         "type": "object"
       },
       "ImportMedia": {
@@ -1603,6 +3497,68 @@
         "title": "Marker",
         "type": "object"
       },
+      "Move": {
+        "additionalProperties": false,
+        "description": "Move clips (leftmost one lands on start_frame, others keep their offsets).",
+        "properties": {
+          "kind": {
+            "const": "move",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "start_frame": {
+            "anyOf": [
+              {
+                "maximum": 100000000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Frame"
+          },
+          "track_index": {
+            "anyOf": [
+              {
+                "maximum": 128,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track Index"
+          },
+          "move_linked": {
+            "default": true,
+            "title": "Move Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids"
+        ],
+        "title": "Move",
+        "type": "object"
+      },
       "Node": {
         "additionalProperties": false,
         "properties": {
@@ -1660,6 +3616,80 @@
           "tool"
         ],
         "title": "Node",
+        "type": "object"
+      },
+      "Normalize": {
+        "additionalProperties": false,
+        "description": "Experimental: Timeline.NormalizeAudioLevel on audio clips (can be slow).",
+        "properties": {
+          "kind": {
+            "const": "normalize",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Clip Ids",
+            "type": "array"
+          },
+          "mode": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9 +./()-]+$",
+            "title": "Mode",
+            "type": "string"
+          },
+          "target_level": {
+            "anyOf": [
+              {
+                "maximum": 0,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Level"
+          },
+          "target_loudness": {
+            "anyOf": [
+              {
+                "maximum": 0,
+                "minimum": -100,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Loudness"
+          },
+          "level_mode": {
+            "default": "relative",
+            "enum": [
+              "relative",
+              "independent"
+            ],
+            "title": "Level Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_ids",
+          "mode"
+        ],
+        "title": "Normalize",
         "type": "object"
       },
       "Point": {
@@ -1753,6 +3783,55 @@
         "title": "QueueRender",
         "type": "object"
       },
+      "RectMask": {
+        "additionalProperties": false,
+        "properties": {
+          "center_x": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Center X",
+            "type": "number"
+          },
+          "center_y": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Center Y",
+            "type": "number"
+          },
+          "width": {
+            "exclusiveMinimum": 0,
+            "maximum": 2,
+            "title": "Width",
+            "type": "number"
+          },
+          "height": {
+            "exclusiveMinimum": 0,
+            "maximum": 2,
+            "title": "Height",
+            "type": "number"
+          },
+          "soft_edge": {
+            "default": 0.0,
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Soft Edge",
+            "type": "number"
+          },
+          "invert": {
+            "default": false,
+            "title": "Invert",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "center_x",
+          "center_y",
+          "width",
+          "height"
+        ],
+        "title": "RectMask",
+        "type": "object"
+      },
       "RelinkMedia": {
         "additionalProperties": false,
         "properties": {
@@ -1828,6 +3907,130 @@
           "expected_codec"
         ],
         "title": "RelinkMedia",
+        "type": "object"
+      },
+      "Sharpen": {
+        "additionalProperties": false,
+        "description": "Sharpen a clip with a new Fusion comp (MediaIn -> tool -> MediaOut), optionally masked.",
+        "properties": {
+          "kind": {
+            "const": "sharpen",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "tool": {
+            "default": "Sharpen",
+            "enum": [
+              "Sharpen",
+              "UnsharpMask"
+            ],
+            "title": "Tool",
+            "type": "string"
+          },
+          "amount": {
+            "default": 0.5,
+            "maximum": 10,
+            "minimum": 0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "kernel_size": {
+            "default": 10.0,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Kernel Size",
+            "type": "number"
+          },
+          "gain": {
+            "default": 1.0,
+            "maximum": 10,
+            "minimum": 0,
+            "title": "Gain",
+            "type": "number"
+          },
+          "threshold": {
+            "default": 0.0,
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "mask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RectMask"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Sharpen",
+        "type": "object"
+      },
+      "Speed": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "speed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "percentage": {
+            "maximum": 1000,
+            "minimum": 0,
+            "title": "Percentage",
+            "type": "number"
+          },
+          "pitch_correction": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch Correction"
+          },
+          "stretch_keyframes": {
+            "default": false,
+            "title": "Stretch Keyframes",
+            "type": "boolean"
+          },
+          "ripple": {
+            "default": false,
+            "title": "Ripple",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "percentage"
+        ],
+        "title": "Speed",
         "type": "object"
       },
       "StartRender": {
@@ -2000,6 +4203,125 @@
         "title": "Transform",
         "type": "object"
       },
+      "Transition": {
+        "additionalProperties": false,
+        "description": "Add a transition at the start or end of a clip (needs handle frames).",
+        "properties": {
+          "kind": {
+            "const": "transition",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9 +./()-]+$",
+            "title": "Type",
+            "type": "string"
+          },
+          "category": {
+            "default": "simple",
+            "enum": [
+              "simple",
+              "fusion",
+              "ofx",
+              "audio"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "alignment": {
+            "default": "center",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Alignment",
+            "type": "string"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Duration"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id",
+          "type",
+          "position"
+        ],
+        "title": "Transition",
+        "type": "object"
+      },
+      "Trim": {
+        "additionalProperties": false,
+        "description": "Trim in (positive) or extend (negative) the head and/or tail of a clip.",
+        "properties": {
+          "kind": {
+            "const": "trim",
+            "title": "Kind",
+            "type": "string"
+          },
+          "clip_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "title": "Clip Id",
+            "type": "string"
+          },
+          "head_frames": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Head Frames",
+            "type": "integer"
+          },
+          "tail_frames": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "title": "Tail Frames",
+            "type": "integer"
+          },
+          "update_linked": {
+            "default": true,
+            "title": "Update Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "clip_id"
+        ],
+        "title": "Trim",
+        "type": "object"
+      },
       "VoiceIsolation": {
         "additionalProperties": false,
         "properties": {
@@ -2060,21 +4382,34 @@
             "discriminator": {
               "mapping": {
                 "append_clip": "#/$defs/AppendClip",
+                "audio": "#/$defs/AudioProps",
                 "bin": "#/$defs/BinEdit",
                 "cdl": "#/$defs/CDL",
+                "clip": "#/$defs/ClipEdit",
+                "clip_props": "#/$defs/ClipProps",
                 "copy_project": "#/$defs/CopyProject",
                 "copy_timeline": "#/$defs/CopyTimeline",
+                "delete_clips": "#/$defs/DeleteClips",
+                "effect": "#/$defs/EffectEdit",
+                "fades": "#/$defs/Fades",
                 "fairlight_preset": "#/$defs/FairlightPreset",
                 "fusion_build": "#/$defs/FusionBuild",
+                "grade": "#/$defs/Grade",
                 "import_media": "#/$defs/ImportMedia",
                 "lut": "#/$defs/LUT",
                 "marker": "#/$defs/Marker",
+                "move": "#/$defs/Move",
+                "normalize": "#/$defs/Normalize",
                 "queue_render": "#/$defs/QueueRender",
                 "relink_media": "#/$defs/RelinkMedia",
+                "sharpen": "#/$defs/Sharpen",
+                "speed": "#/$defs/Speed",
                 "start_render": "#/$defs/StartRender",
                 "title": "#/$defs/Title",
                 "track": "#/$defs/TrackEdit",
                 "transform": "#/$defs/Transform",
+                "transition": "#/$defs/Transition",
+                "trim": "#/$defs/Trim",
                 "voice_isolation": "#/$defs/VoiceIsolation"
               },
               "propertyName": "kind"
@@ -2130,6 +4465,45 @@
               },
               {
                 "$ref": "#/$defs/BinEdit"
+              },
+              {
+                "$ref": "#/$defs/ClipEdit"
+              },
+              {
+                "$ref": "#/$defs/DeleteClips"
+              },
+              {
+                "$ref": "#/$defs/Trim"
+              },
+              {
+                "$ref": "#/$defs/Move"
+              },
+              {
+                "$ref": "#/$defs/Fades"
+              },
+              {
+                "$ref": "#/$defs/AudioProps"
+              },
+              {
+                "$ref": "#/$defs/Transition"
+              },
+              {
+                "$ref": "#/$defs/Speed"
+              },
+              {
+                "$ref": "#/$defs/EffectEdit"
+              },
+              {
+                "$ref": "#/$defs/Sharpen"
+              },
+              {
+                "$ref": "#/$defs/ClipProps"
+              },
+              {
+                "$ref": "#/$defs/Grade"
+              },
+              {
+                "$ref": "#/$defs/Normalize"
               }
             ],
             "title": "Action"
@@ -2160,7 +4534,13 @@
           "audio",
           "fusion",
           "render",
-          "bins"
+          "bins",
+          "api_probe",
+          "effects",
+          "item",
+          "grade",
+          "frame",
+          "thumbnails"
         ]
       },
       "clip_id": {
@@ -2207,6 +4587,52 @@
           "maxLength": 128,
           "pattern": "^[^/\\\\\\x00-\\x1f]+$"
         }
+      },
+      "frame": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000000
+      },
+      "frames": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 16,
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      },
+      "max_dimension": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 1920
+      },
+      "quality": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "roi": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "media_type": {
+        "enum": [
+          "video",
+          "audio"
+        ]
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
       }
     },
     "dependencies": {

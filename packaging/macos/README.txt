@@ -1,13 +1,20 @@
-Grokbot Davinci 0.8.0 for Peter's Mac
+Grokbot Davinci 0.9.0 for Peter's Mac
 =====================================
 
-New in 0.8.0:
-  - Page through any timeline track's clips (with ids) past the first 50.
-  - "bin" edits: create Media Pool bins, and move media items, timelines and bins
-    into a bin. Nothing is ever deleted.
-  - "bins" read domain to list the Media Pool bin tree.
-The Neon relay function "resolve" is updated to 0.8.0 separately; the 0.7.0 relay
-still works with this worker but will not accept the new bin/paging arguments.
+New in 0.9.0 (clip-level editing on working copies, Resolve 21.1/21.2 API):
+  - Edit kinds: sharpen (Fusion Sharpen/UnsharpMask, optional mask), effect (add/remove/
+    enable Fusion/OFX/audio effects), fades, audio (volume, pan, pitch, voice isolation,
+    dialogue leveler), transition, speed, trim, move, delete_clips, clip (enable, color,
+    name, flag), clip_props (crop, flip, composite, resize filter...), grade (copy grade
+    or apply a DRX), normalize (experimental).
+  - Read domains: api_probe, effects, item, grade (nodes + CDL), frame (a JPEG you can
+    look at), thumbnails (contact sheet); disabled clips and track enabled/locked state
+    in the inventory.
+  - Everything runs only on a registered working copy; originals are never touched.
+  - These are new and were tested against simulated Resolve objects only. The first run
+    should be api_probe, then one clip checked with the frame read.
+The Neon relay function "resolve" is updated to 0.9.0 separately; it must be on 0.9.0
+to accept the new kinds and arguments.
 
 Steps:
 1. Quit Grokbot Resolve Connector if it is open.

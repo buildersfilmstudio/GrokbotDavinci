@@ -416,8 +416,58 @@ the current timeline to be the registered working copy):
 
 Bins are addressed by name path below the root. Missing or ambiguous (duplicate)
 names, moving a bin into itself, and moves that are no-ops are refused before any
-mutation, and every move is read back. There are no delete operations; the source
-never references `DeleteClips`, `DeleteFolders` or `DeleteTimelines`.
+mutation, and every move is read back. The bin code has no delete operations and
+never references `DeleteClips`, `DeleteFolders` or `DeleteTimelines` (0.9.0 adds a
+separate, working-copy-only `delete_clips` kind in `timeline_edits.py`).
 
 Caveat: moving timelines with `MoveClips` is not explicitly documented by
 Blackmagic; it is verified by readback and fails closed if Resolve disagrees.
+
+## v0.9: clip-level editing on Resolve 21.1/21.2
+
+Research basis: Blackmagic's scripting README (21.0.4) plus the 21.1.0, 21.1.1, 21.1.2
+and 21.2 API additions (transcribed at wheheohu.github.io/bmd_doc) for the Studio
+21.2.0.6 installed on Peter's Mac. **Everything below is tested against fakes only. The
+first step after installing is `inspect_resolve domain=api_probe`, then a one-clip trial
+checked with `domain=frame`.** The Resolve Python bridge hands back a callable for any
+attribute name, so each new kind also checks `dir()` membership before it mutates.
+
+All 13 new edit kinds run only on a registered working copy (never an original), are
+typed/hashed/confirmed like every other edit, and read their result back.
+
+| Kind | Native call | Readback |
+| --- | --- | --- |
+| `clip` | `SetClipEnabled`, `SetClipColor`/`ClearClipColor`, `SetName`, `AddFlag` | each getter |
+| `delete_clips` | `Timeline.DeleteClips(items, ripple)` (<=50 ids) | ids no longer in timeline |
+| `trim` | `SetLeftOffset`/`SetRightOffset` (head/tail frames, +trim / -extend) | duration, offsets |
+| `move` | `Timeline.MoveItems` (start frame and/or track) | starts, track |
+| `fades` | `SetFades({FadeIn, FadeOut})` frames | `GetFades` |
+| `audio` | `SetProperties`: AudioVolume dB, AudioPan, AudioPitch*, Voice Isolation, Dialogue Leveler | `GetProperties` |
+| `transition` | `AddTransition({type, category, position, alignment, duration})` | `GetType`, `Transition*` props |
+| `speed` | `SetSpeed({Percentage, PitchCorrection, ...})` | `GetSpeed` |
+| `effect` | `AddEffect` / `DeleteEffects` / `Effect.SetIsEnabled` (ids from `effects` domain) | `GetEffects` |
+| `sharpen` | new Fusion comp: MediaIn -> Sharpen or UnsharpMask -> MediaOut, optional RectangleMask on `EffectMask` | inputs and links read back |
+| `clip_props` | `SetProperties`: crop, flip, composite, opacity, distortion, retime/scaling/resize filter | `GetProperties` |
+| `grade` | `CopyGrades` or `Graph.ApplyGradeFromDRX`, each into a fresh `GBD_` color version | node count |
+| `normalize` | `Timeline.NormalizeAudioLevel` (experimental, 20 s ceiling) | AudioVolume before/after |
+
+New read domains: `api_probe`, `effects`, `item`, `grade` (node labels/enabled/tools/LUT and
+the ASC CDL per node via `GetCDL`), `frame` (`ExportFrame` to a base64 JPEG for visual
+checks), `thumbnails` (`ExportThumbnails` contact sheet), plus disabled-clip flags and
+track enabled/locked state in `inventory`.
+
+Deliberately not exposed, with reasons:
+
+- Super Scale sharpness: a Media Pool property, so it would change originals too.
+- Generating DRX files: the format is opaque; applying a DRX you exported is supported.
+- Polygon masks: Fusion polyline points are not settable through the scripting API.
+- `DeleteGaps`, `RippleDeleteSilence`, `AnalyzeAudioLevels`, multicam, Smart Reframe,
+  Magic Mask: long-running or whole-timeline ripple edits that can desync picture and
+  sound or hang Resolve inside the worker's job ceiling.
+- Split at a playhead: no API. Use `delete_clips` plus two `append_clip` edits with
+  `start`/`end`/`record_frame`.
+- Fairlight per-parameter mixing beyond the native clip audio properties, node
+  creation/connection in the Color page, per-clip mono/stereo conversion.
+- Waveform/audio inspection: the API cannot read samples. Render audio to WAV and analyze
+  it outside Resolve.
+
