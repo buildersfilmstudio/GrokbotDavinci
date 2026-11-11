@@ -75,6 +75,105 @@
         "title": "AppendClip",
         "type": "object"
       },
+      "BinEdit": {
+        "additionalProperties": false,
+        "description": "Create a Media Pool bin, or move items/timelines/bins into one. Never deletes.\n\nBins are addressed by name path below the Media Pool root (empty list = root).",
+        "properties": {
+          "kind": {
+            "const": "bin",
+            "title": "Kind",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "create",
+              "move"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "parent_path": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Parent Path",
+            "type": "array"
+          },
+          "dest_path": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Dest Path",
+            "type": "array"
+          },
+          "media_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Media Ids",
+            "type": "array"
+          },
+          "timeline_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Timeline Ids",
+            "type": "array"
+          },
+          "bin_paths": {
+            "items": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            "maxItems": 10,
+            "title": "Bin Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "action"
+        ],
+        "title": "BinEdit",
+        "type": "object"
+      },
       "CDL": {
         "additionalProperties": false,
         "properties": {
@@ -879,6 +978,7 @@
         "discriminator": {
           "mapping": {
             "append_clip": "#/$defs/AppendClip",
+            "bin": "#/$defs/BinEdit",
             "cdl": "#/$defs/CDL",
             "copy_project": "#/$defs/CopyProject",
             "copy_timeline": "#/$defs/CopyTimeline",
@@ -945,6 +1045,9 @@
           },
           {
             "$ref": "#/$defs/StartRender"
+          },
+          {
+            "$ref": "#/$defs/BinEdit"
           }
         ],
         "title": "Action"
@@ -1047,6 +1150,105 @@
           "end"
         ],
         "title": "AppendClip",
+        "type": "object"
+      },
+      "BinEdit": {
+        "additionalProperties": false,
+        "description": "Create a Media Pool bin, or move items/timelines/bins into one. Never deletes.\n\nBins are addressed by name path below the Media Pool root (empty list = root).",
+        "properties": {
+          "kind": {
+            "const": "bin",
+            "title": "Kind",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "create",
+              "move"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "parent_path": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Parent Path",
+            "type": "array"
+          },
+          "dest_path": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Dest Path",
+            "type": "array"
+          },
+          "media_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Media Ids",
+            "type": "array"
+          },
+          "timeline_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_:-]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Timeline Ids",
+            "type": "array"
+          },
+          "bin_paths": {
+            "items": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            "maxItems": 10,
+            "title": "Bin Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "action"
+        ],
+        "title": "BinEdit",
         "type": "object"
       },
       "CDL": {
@@ -1858,6 +2060,7 @@
             "discriminator": {
               "mapping": {
                 "append_clip": "#/$defs/AppendClip",
+                "bin": "#/$defs/BinEdit",
                 "cdl": "#/$defs/CDL",
                 "copy_project": "#/$defs/CopyProject",
                 "copy_timeline": "#/$defs/CopyTimeline",
@@ -1924,6 +2127,9 @@
               },
               {
                 "$ref": "#/$defs/StartRender"
+              },
+              {
+                "$ref": "#/$defs/BinEdit"
               }
             ],
             "title": "Action"
@@ -1938,6 +2144,78 @@
         "title": "Plan",
         "type": "object"
       }
+    }
+  },
+  "inspection": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "domain"
+    ],
+    "properties": {
+      "domain": {
+        "enum": [
+          "capabilities",
+          "inventory",
+          "audio",
+          "fusion",
+          "render",
+          "bins"
+        ]
+      },
+      "clip_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_:-]{1,128}$"
+      },
+      "track_type": {
+        "enum": [
+          "video",
+          "audio"
+        ]
+      },
+      "track_index": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 128
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "media_offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000
+      },
+      "media_limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "bin_path": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[^/\\\\\\x00-\\x1f]+$"
+        }
+      }
+    },
+    "dependencies": {
+      "track_type": [
+        "track_index"
+      ],
+      "track_index": [
+        "track_type"
+      ]
     }
   }
 }

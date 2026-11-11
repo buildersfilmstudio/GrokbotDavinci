@@ -61,6 +61,96 @@ class ResolveAdapter:
             clips=[dict(name=self.text(c.GetName())) for c in clips[:100]],
         )
 
+    # The relay refuses results over 32768 bytes; stay safely below and page honestly.
+    RESULT_BUDGET = 30000
+
+    def cap_size(self, out):
+        import json
+
+        def size():
+            return len(json.dumps(out, separators=(",", ":")))
+
+        while size() > self.RESULT_BUDGET:
+            lists = [(len(t["clips"]), t, "clips") for t in out["tracks"]]
+            lists.append((len(out["media"]), out, "media"))
+            count, owner, key = max(lists, key=lambda row: row[0])
+            if count <= 1:
+                break
+            keep = max(1, count * 3 // 4)
+            owner[key] = owner[key][:keep]
+            if key == "clips":
+                owner["next_offset"] = owner["offset"] + keep
+                owner["truncated"] = True
+            else:
+                owner["media_next_offset"] = owner["media_offset"] + keep
+        return out
+
+    def bins(self, p, request):
+        from .editor import bin_at, bin_children, walk_bins, uid
+
+        pool = p.GetMediaPool()
+        root = pool.GetRootFolder()
+        current = pool.GetCurrentFolder()
+        current_path = None
+        out = {"project_id": uid(p)}
+        listed, truncated = [], False
+        for path, folder in walk_bins(root):
+            if current is not None and uid(folder) == uid(current):
+                current_path = list(path)
+            if len(listed) >= 150:
+                truncated = True
+                continue
+            listed.append(
+                {
+                    "path": list(path),
+                    "id": uid(folder),
+                    "items": len(folder.GetClipList() or []),
+                    "bins": len(bin_children(folder)),
+                }
+            )
+        out.update(
+            root_name=self.text(root.GetName()),
+            current_bin_path=current_path,
+            bins=listed,
+            bins_truncated=truncated,
+        )
+        if request.bin_path is not None:
+            folder = bin_at(root, request.bin_path)
+            items = folder.GetClipList() or []
+            chunk = items[request.offset : request.offset + request.limit]
+            nxt = request.offset + request.limit
+            out["listing"] = {
+                "path": list(request.bin_path),
+                "total": len(items),
+                "offset": request.offset,
+                "next_offset": nxt if nxt < len(items) else None,
+                "items": [
+                    {
+                        "id": str(c.GetMediaId()),
+                        "name": self.text(c.GetName()),
+                        "type": self.text(c.GetClipProperty("Type")),
+                    }
+                    for c in chunk
+                ],
+            }
+        return self.cap_size_bins(out)
+
+    def cap_size_bins(self, out):
+        import json
+
+        while len(json.dumps(out, separators=(",", ":"))) > self.RESULT_BUDGET:
+            listing = out.get("listing")
+            if listing and len(listing["items"]) > 1:
+                keep = max(1, len(listing["items"]) * 3 // 4)
+                listing["items"] = listing["items"][:keep]
+                listing["next_offset"] = listing["offset"] + keep
+            elif len(out["bins"]) > 1:
+                out["bins"] = out["bins"][: max(1, len(out["bins"]) * 3 // 4)]
+                out["bins_truncated"] = True
+            else:
+                break
+        return out
+
     def inspect(self, payload):
         from .protocol import Inspection
         from .editor import uid, Editor
@@ -71,7 +161,7 @@ class ResolveAdapter:
         if request.domain == "capabilities":
             return {
                 "version": self.text(r.GetVersionString()),
-                "read_domains": ["inventory", "audio", "fusion", "render"],
+                "read_domains": ["inventory", "audio", "fusion", "render", "bins"],
                 "edit_kinds": [
                     "copy_timeline",
                     "copy_project",
@@ -89,6 +179,7 @@ class ResolveAdapter:
                     "fusion_build",
                     "queue_render",
                     "start_render",
+                    "bin",
                 ],
                 "minimum_versions": {
                     "voice_isolation": "20.1",
@@ -98,6 +189,8 @@ class ResolveAdapter:
             }
         if not p:
             return {"available": False}
+        if request.domain == "bins":
+            return self.bins(p, request)
         t = p.GetCurrentTimeline()
         if request.domain == "render":
             return {
@@ -157,7 +250,7 @@ class ResolveAdapter:
             mchunk, mtotal, mnext = page(
                 media, request.media_offset, request.media_limit
             )
-            return {
+            out = {
                 "project_id": uid(p),
                 "timeline_id": uid(t),
                 "tracks": tracks,
@@ -170,6 +263,7 @@ class ResolveAdapter:
                 "media_next_offset": mnext,
                 "limits": "default: 16 tracks/type, 50 clips/track; page one track with track_type/track_index/offset/limit (<=200); media_offset/media_limit (<=200); output size capped",
             }
+            return self.cap_size(out)
         if request.domain == "audio":
             states = []
             voice = getattr(t, "GetVoiceIsolationState", None)

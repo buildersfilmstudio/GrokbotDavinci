@@ -13,6 +13,11 @@ Identifier = Annotated[
 ]
 Frame = Annotated[int, Field(ge=0, le=100000000)]
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-100000, le=100000)]
+# Media Pool bin (folder) names: no path separators or control characters.
+BinName = Annotated[
+    str, Field(min_length=1, max_length=128, pattern=r"^[^/\\\x00-\x1f]+$")
+]
+BinPath = Annotated[list[BinName], Field(max_length=8)]
 
 
 class CopyTimeline(StrictModel):
@@ -315,6 +320,47 @@ class StartRender(StrictModel):
     job_id: Identifier
 
 
+class BinEdit(StrictModel):
+    """Create a Media Pool bin, or move items/timelines/bins into one. Never deletes.
+
+    Bins are addressed by name path below the Media Pool root (empty list = root).
+    """
+
+    kind: Literal["bin"]
+    action: Literal["create", "move"]
+    # create: new bin `name` under `parent_path`.
+    name: BinName | None = None
+    parent_path: BinPath = Field(default_factory=list)
+    # move: destination bin plus what to move into it.
+    dest_path: BinPath = Field(default_factory=list)
+    media_ids: list[Identifier] = Field(default_factory=list, max_length=50)
+    timeline_ids: list[Identifier] = Field(default_factory=list, max_length=20)
+    bin_paths: list[BinPath] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def shape(self):
+        moves = self.media_ids or self.timeline_ids or self.bin_paths
+        if self.action == "create":
+            if self.name is None:
+                raise ValueError("bin name required for create")
+            if moves or self.dest_path:
+                raise ValueError("create does not accept move fields")
+        else:
+            if self.name is not None or self.parent_path:
+                raise ValueError("move does not accept create fields")
+            if not moves:
+                raise ValueError("move needs media_ids, timeline_ids or bin_paths")
+            if len(set(self.media_ids)) != len(self.media_ids) or len(
+                set(self.timeline_ids)
+            ) != len(self.timeline_ids):
+                raise ValueError("duplicate ids")
+            if any(not path for path in self.bin_paths):
+                raise ValueError("the Media Pool root cannot be moved")
+            if len({tuple(path) for path in self.bin_paths}) != len(self.bin_paths):
+                raise ValueError("duplicate bin paths")
+        return self
+
+
 Action = Annotated[
     CopyTimeline
     | CopyProject
@@ -331,7 +377,8 @@ Action = Annotated[
     | LUT
     | FusionBuild
     | QueueRender
-    | StartRender,
+    | StartRender
+    | BinEdit,
     Field(discriminator="kind"),
 ]
 ACTION = TypeAdapter(Action)

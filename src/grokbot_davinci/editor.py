@@ -112,6 +112,52 @@ def uid(obj):
     return str(method(obj, "GetUniqueId")())
 
 
+MAX_BINS = 2000
+MAX_POOL_ITEMS = 20000
+
+
+def bin_children(folder):
+    return list(method(folder, "GetSubFolderList")() or [])
+
+
+def bin_at(root, path):
+    """Resolve a name path below the Media Pool root; refuse missing/ambiguous names."""
+    folder = root
+    for name in path:
+        matches = [f for f in bin_children(folder) if method(f, "GetName")() == name]
+        if not matches:
+            raise ValueError("bin_not_found:" + "/".join(path))
+        if len(matches) > 1:
+            raise ValueError("bin_name_ambiguous:" + "/".join(path))
+        folder = matches[0]
+    return folder
+
+
+def walk_bins(root):
+    """Yield (path, folder) for every bin, root first. Bounded and read-only."""
+    stack, seen = [((), root)], 0
+    while stack:
+        path, folder = stack.pop()
+        seen += 1
+        if seen > MAX_BINS or len(path) > 16:
+            raise ValueError("media_pool_too_large")
+        yield path, folder
+        for child in reversed(bin_children(folder)):
+            stack.append((path + (method(child, "GetName")(),), child))
+
+
+def pool_items(root):
+    """Map media id -> (item, bin path) across the whole Media Pool."""
+    found, total = {}, 0
+    for path, folder in walk_bins(root):
+        for item in method(folder, "GetClipList")() or []:
+            total += 1
+            if total > MAX_POOL_ITEMS:
+                raise ValueError("media_pool_too_large")
+            found[str(method(item, "GetMediaId")())] = (item, path)
+    return found
+
+
 class Editor:
     def __init__(self, resolve, policy):
         self.resolve, self.policy = resolve, policy
@@ -212,8 +258,13 @@ class Editor:
             "fusion_build": (t, "GetName"),
             "queue_render": (p, "AddRenderJob"),
             "start_render": (p, "StartRendering"),
+            "bin": (p.GetMediaPool(), "GetRootFolder")
+            if a.kind == "bin"
+            else (t, "GetName"),
         }
         method(*required[a.kind])
+        if a.kind == "bin":
+            return self.bin_preflight(p, a)
         if a.kind in ("cdl", "lut", "fusion_build"):
             item = self.clip(t, a.clip_id)
             method(
@@ -307,12 +358,104 @@ class Editor:
             elif index > count:
                 raise ValueError("track_not_found")
 
+    def bin_targets(self, p, a):
+        """Validate every bin operand read-only; return (pool, root, dest, items, bins)."""
+        pool = p.GetMediaPool()
+        root = method(pool, "GetRootFolder")()
+        if not root:
+            raise RuntimeError("media_pool_root_unavailable")
+        if a.action == "create":
+            method(pool, "AddSubFolder")
+            parent = bin_at(root, a.parent_path)
+            if any(method(f, "GetName")() == a.name for f in bin_children(parent)):
+                raise ValueError("bin_name_exists")
+            return pool, root, parent, [], []
+        method(pool, "MoveClips")
+        dest = bin_at(root, a.dest_path)
+        items = []
+        if a.media_ids or a.timeline_ids:
+            found = pool_items(root)
+            for media_id in a.media_ids:
+                if media_id not in found:
+                    raise ValueError("media_not_in_media_pool:" + media_id)
+                items.append((media_id, found[media_id][0], found[media_id][1]))
+            if a.timeline_ids:
+                wanted, by_id = set(a.timeline_ids), {}
+                for index in range(1, p.GetTimelineCount() + 1):
+                    timeline = p.GetTimelineByIndex(index)
+                    if timeline and uid(timeline) in wanted:
+                        by_id[uid(timeline)] = timeline
+                for timeline_id in a.timeline_ids:
+                    if timeline_id not in by_id:
+                        raise ValueError("timeline_not_in_project:" + timeline_id)
+                    item = method(by_id[timeline_id], "GetMediaPoolItem")()
+                    media_id = str(method(item, "GetMediaId")()) if item else ""
+                    if not media_id or media_id not in found:
+                        raise ValueError("timeline_not_in_media_pool:" + timeline_id)
+                    items.append((media_id, found[media_id][0], found[media_id][1]))
+        bins = []
+        if a.bin_paths:
+            method(pool, "MoveFolders")
+            dest_path = tuple(a.dest_path)
+            for path in a.bin_paths:
+                path = tuple(path)
+                if dest_path[: len(path)] == path:
+                    raise ValueError("cannot_move_bin_into_itself")
+                if path[:-1] == dest_path:
+                    raise ValueError("bin_already_in_destination")
+                if any(
+                    method(f, "GetName")() == path[-1] for f in bin_children(dest)
+                ):
+                    raise ValueError("destination_bin_name_exists")
+                bins.append((path, bin_at(root, path)))
+        for media_id, _item, where in items:
+            if where == tuple(a.dest_path):
+                raise ValueError("item_already_in_destination:" + media_id)
+        return pool, root, dest, items, bins
+
+    def bin_preflight(self, p, a):
+        self.bin_targets(p, a)
+
+    def bin_apply(self, p, a):
+        pool, root, dest, items, bins = self.bin_targets(p, a)
+        if a.action == "create":
+            folder = pool.AddSubFolder(dest, a.name)
+            if not folder or method(folder, "GetName")() != a.name:
+                raise RuntimeError("add_subfolder_failed_inspect_media_pool_no_retry")
+            if not any(
+                method(f, "GetName")() == a.name and uid(f) == uid(folder)
+                for f in bin_children(dest)
+            ):
+                raise RuntimeError("bin_create_readback_mismatch_inspect_no_retry")
+            return {"bin_path": [*a.parent_path, a.name], "bin_id": uid(folder)}
+        moved_items = [item for _id, item, _where in items]
+        if moved_items:
+            success(pool.MoveClips(moved_items, dest))
+            now = {
+                str(method(c, "GetMediaId")())
+                for c in method(dest, "GetClipList")() or []
+            }
+            if not {media_id for media_id, _i, _w in items} <= now:
+                raise RuntimeError("bin_move_readback_mismatch_inspect_no_retry")
+        if bins:
+            success(pool.MoveFolders([folder for _path, folder in bins], dest))
+            names = {method(f, "GetName")() for f in bin_children(dest)}
+            if not {path[-1] for path, _f in bins} <= names:
+                raise RuntimeError("bin_move_readback_mismatch_inspect_no_retry")
+        return {
+            "dest_path": list(a.dest_path),
+            "moved_items": len(moved_items),
+            "moved_bins": len(bins),
+        }
+
     def apply(self, p, t, a, plan, store):
         kind = a.kind
         if kind in ("copy_project", "relink_media"):
             from .relink import apply
 
             return apply(self, p, a, store)
+        if kind == "bin":
+            return self.bin_apply(p, a)
         if kind == "copy_timeline":
             # Do not overwrite existing named timelines.
             if any(

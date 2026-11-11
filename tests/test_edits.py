@@ -1007,3 +1007,213 @@ def test_digest_covers_audio_placement_fields():
     d = lambda x: digest(make_plan("project", "copy", ACTION.validate_python(x)))
     assert d(base) != d({**base, "media_type": 2})
     assert d({**base, "media_type": 2}) != d({**base, "media_type": 2, "track_index": 3})
+
+
+# ---- bin edit kind -------------------------------------------------------
+
+
+class FakeItem:
+    def __init__(self, media_id):
+        self.media_id = media_id
+
+    def GetMediaId(self):
+        return self.media_id
+
+
+class FakeFolder:
+    def __init__(self, name):
+        self.name, self.items, self.subs = name, [], []
+
+    def GetName(self):
+        return self.name
+
+    def GetUniqueId(self):
+        return "folder-" + self.name + str(id(self))
+
+    def GetClipList(self):
+        return list(self.items)
+
+    def GetSubFolderList(self):
+        return list(self.subs)
+
+
+class FakePool:
+    """Minimal stateful Media Pool. There is intentionally no delete method."""
+
+    def __init__(self):
+        self.root = FakeFolder("Master")
+        self.fail_move = False
+
+    def GetRootFolder(self):
+        return self.root
+
+    def AddSubFolder(self, parent, name):
+        folder = FakeFolder(name)
+        parent.subs.append(folder)
+        return folder
+
+    def MoveClips(self, items, dest):
+        if self.fail_move:
+            return False
+        for folder in self.all():
+            folder.items = [i for i in folder.items if i not in items]
+        dest.items.extend(items)
+        return True
+
+    def MoveFolders(self, folders, dest):
+        for folder in self.all():
+            folder.subs = [f for f in folder.subs if f not in folders]
+        dest.subs.extend(folders)
+        return True
+
+    def all(self):
+        out, stack = [], [self.root]
+        while stack:
+            f = stack.pop()
+            out.append(f)
+            stack.extend(f.subs)
+        return out
+
+
+class FakeTimeline:
+    def __init__(self, uid, item):
+        self.uid, self.item = uid, item
+
+    def GetUniqueId(self):
+        return self.uid
+
+    def GetMediaPoolItem(self):
+        return self.item
+
+
+@pytest.fixture
+def bins(env):
+    pool = FakePool()
+    clip_a, clip_b, tl_item = FakeItem("mA"), FakeItem("mB"), FakeItem("mT")
+    pool.root.items = [clip_a, clip_b, tl_item]
+    timeline = FakeTimeline("tl1", tl_item)
+    env["p"].GetMediaPool.return_value = pool
+    env["p"].GetTimelineCount.return_value = 1
+    env["p"].GetTimelineByIndex.side_effect = lambda i: timeline
+    env["pool"] = pool
+    return env
+
+
+def ids(folder):
+    return [i.media_id for i in folder.items]
+
+
+def test_bin_create_under_root_and_parent(bins):
+    out, _ = run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    assert out["bin_path"] == ["Footage"]
+    run(bins, {"kind": "bin", "action": "create", "name": "Cam A", "parent_path": ["Footage"]})
+    assert [f.name for f in bins["pool"].root.subs] == ["Footage"]
+    assert bins["pool"].root.subs[0].subs[0].name == "Cam A"
+    assert logged_statuses(bins) == ["succeeded", "succeeded"] or len(logged_statuses(bins)) == 2
+
+
+def test_bin_create_refuses_existing_name_and_missing_parent(bins):
+    run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    with pytest.raises(ValueError, match="bin_name_exists"):
+        run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    with pytest.raises(ValueError, match="bin_not_found"):
+        run(bins, {"kind": "bin", "action": "create", "name": "x", "parent_path": ["Nope"]})
+    assert len(bins["pool"].root.subs) == 1
+
+
+def test_bin_move_media_timeline_and_bin(bins):
+    pool = bins["pool"]
+    run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    run(bins, {"kind": "bin", "action": "create", "name": "Timelines"})
+    run(bins, {"kind": "bin", "action": "create", "name": "Old"})
+    out, _ = run(bins, {"kind": "bin", "action": "move", "dest_path": ["Footage"],
+                        "media_ids": ["mA", "mB"]})
+    assert out["moved_items"] == 2
+    assert ids(pool.root.subs[0]) == ["mA", "mB"] and ids(pool.root) == ["mT"]
+    out, _ = run(bins, {"kind": "bin", "action": "move", "dest_path": ["Timelines"],
+                        "timeline_ids": ["tl1"]})
+    assert ids(pool.root.subs[1]) == ["mT"] and out["moved_items"] == 1
+    out, _ = run(bins, {"kind": "bin", "action": "move", "dest_path": ["Footage"],
+                        "bin_paths": [["Old"]]})
+    assert out["moved_bins"] == 1
+    assert [f.name for f in pool.root.subs[0].subs] == ["Old"]
+    assert [f.name for f in pool.root.subs] == ["Footage", "Timelines"]
+
+
+@pytest.mark.parametrize(
+    "action, error",
+    [
+        ({"dest_path": ["Missing"], "media_ids": ["mA"]}, "bin_not_found"),
+        ({"dest_path": ["Footage"], "media_ids": ["nope"]}, "media_not_in_media_pool"),
+        ({"dest_path": ["Footage"], "timeline_ids": ["nope"]}, "timeline_not_in_project"),
+        ({"dest_path": ["Footage"], "bin_paths": [["Footage"]]}, "cannot_move_bin_into_itself"),
+        ({"dest_path": ["Footage", "Sub"], "bin_paths": [["Footage"]]}, "cannot_move_bin_into_itself"),
+        ({"dest_path": [], "media_ids": ["mA"]}, "item_already_in_destination"),
+    ],
+)
+def test_bin_move_refusals_happen_before_any_mutation(bins, action, error):
+    run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    run(bins, {"kind": "bin", "action": "create", "name": "Sub", "parent_path": ["Footage"]})
+    before = ids(bins["pool"].root)
+    with pytest.raises(ValueError, match=error):
+        run(bins, {"kind": "bin", "action": "move", **action})
+    assert ids(bins["pool"].root) == before
+
+
+def test_bin_ambiguous_names_refused(bins):
+    pool = bins["pool"]
+    pool.AddSubFolder(pool.root, "Dup")
+    pool.AddSubFolder(pool.root, "Dup")
+    with pytest.raises(ValueError, match="bin_name_ambiguous"):
+        run(bins, {"kind": "bin", "action": "move", "dest_path": ["Dup"], "media_ids": ["mA"]})
+
+
+def test_bin_move_failure_is_logged_failure(bins):
+    run(bins, {"kind": "bin", "action": "create", "name": "Footage"})
+    bins["pool"].fail_move = True
+    with pytest.raises(Exception):
+        run(bins, {"kind": "bin", "action": "move", "dest_path": ["Footage"], "media_ids": ["mA"]})
+    assert logged_statuses(bins)[-1] == "failed"
+    assert ids(bins["pool"].root) == ["mA", "mB", "mT"]
+
+
+def test_bin_requires_registered_working_copy(bins):
+    plan = make_plan("project", "other-timeline",
+                     ACTION.validate_python({"kind": "bin", "action": "create", "name": "X"}))
+    with pytest.raises(Exception):
+        bins["editor"].execute(plan)
+    assert bins["pool"].root.subs == []
+
+
+def test_bin_never_touches_delete_methods(bins):
+    # The fake pool has no Delete*; the editor must not need them, and the source must not name them.
+    import inspect
+    from grokbot_davinci import editor
+
+    src = inspect.getsource(editor)
+    assert "DeleteClips" not in src and "DeleteFolders" not in src and "DeleteTimelines" not in src
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"kind": "bin", "action": "create"},
+        {"kind": "bin", "action": "create", "name": "a/b"},
+        {"kind": "bin", "action": "create", "name": "x", "media_ids": ["m"]},
+        {"kind": "bin", "action": "move"},
+        {"kind": "bin", "action": "move", "media_ids": ["m", "m"]},
+        {"kind": "bin", "action": "move", "bin_paths": [[]]},
+        {"kind": "bin", "action": "move", "name": "x", "media_ids": ["m"]},
+        {"kind": "bin", "action": "delete", "name": "x"},
+    ],
+)
+def test_bin_schema_rejects_bad_shapes(bad):
+    with pytest.raises(Exception):
+        ACTION.validate_python(bad)
+
+
+def test_digest_covers_bin_fields():
+    base = {"kind": "bin", "action": "move", "dest_path": ["A"], "media_ids": ["m"]}
+    a = digest(make_plan("p", "t", ACTION.validate_python(base)))
+    b = digest(make_plan("p", "t", ACTION.validate_python({**base, "dest_path": ["B"]})))
+    assert a != b

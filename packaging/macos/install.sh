@@ -1,10 +1,10 @@
 #!/bin/bash
-# Grokbot Davinci 0.7.0 Mac installer.
+# Grokbot Davinci 0.8.0 Mac installer.
 # Worker flags and Resolve scripting environment are taken from the installed
 # Grokbot Resolve Connector source (Core.swift and Main.swift), not guessed.
 set -euo pipefail
 
-VERSION="0.7.0"
+VERSION="0.8.0"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HOME_DIR="${HOME:?}"
 BASE="$HOME_DIR/.grokbot-davinci"
@@ -119,7 +119,7 @@ echo
 echo "SUCCESS: Grokbot Davinci ${VERSION} is installed. It starts when DaVinci Resolve is open and stops when Resolve quits. You do not need to renew a session or click Renew in Grokbot Resolve Connector."
 echo
 echo "Please quit Grokbot Resolve Connector if it is open, so it does not start a second worker."
-echo "The Neon relay must already be updated to 0.7.0; an older relay will reject this worker because it no longer sends a session file."
+echo "The Neon relay should be on 0.8.0 to accept the new bin and paging arguments (a 0.7.0 relay still works for everything else)."
 echo
 echo "Known limits (not guessed, left as found in the Connector source):"
 echo "- Import root is only ${IMPORT_ROOT}. If you later added more --import-root flags on the Mac, they were not in that source and were not copied."

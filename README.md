@@ -390,3 +390,34 @@ all 23 timelines, and rejected original-project relink ownership. The other four
 offline originals were deliberately left unresolved. No video render, file move or
 media deletion occurred. This is one verified video-original case, not proof that
 all formats, grades or arbitrary projects have identical behavior.
+
+
+## v0.8: bins and paged track reads
+
+**Paged reads.** `inspect_resolve` accepts `domain: "inventory"` with
+`track_type` + `track_index` + `offset` + `limit` (<=200) to page one track's
+clips (ids included), and `media_offset`/`media_limit` for the current bin. Output
+is capped (~30 KB) below the relay's 32 KB result limit; a capped page reports
+`truncated` and a `next_offset` that continues without gaps.
+
+**`domain: "bins"`** lists the Media Pool bin tree (path of names, id, item and
+sub-bin counts, the current bin). Add `bin_path` (+ `offset`/`limit`) to list one
+bin's items with media ids.
+
+**`bin` edit kind** (typed, hashed and confirmed like every other edit; requires
+the current timeline to be the registered working copy):
+
+- `{"kind":"bin","action":"create","name":"Footage","parent_path":[]}` uses
+  `MediaPool.AddSubFolder`. Refuses when a sibling already has that name.
+- `{"kind":"bin","action":"move","dest_path":["Footage"],"media_ids":[...],
+  "timeline_ids":[...],"bin_paths":[["Old"]]}` uses `MediaPool.MoveClips` for media
+  items and for timelines (via the timeline's Media Pool item) and
+  `MediaPool.MoveFolders` for bins.
+
+Bins are addressed by name path below the root. Missing or ambiguous (duplicate)
+names, moving a bin into itself, and moves that are no-ops are refused before any
+mutation, and every move is read back. There are no delete operations; the source
+never references `DeleteClips`, `DeleteFolders` or `DeleteTimelines`.
+
+Caveat: moving timelines with `MoveClips` is not explicitly documented by
+Blackmagic; it is verified by readback and fails closed if Resolve disagrees.

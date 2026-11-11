@@ -294,3 +294,54 @@ test("read tool errors report the real cause instead of a mutation message", asy
   assert.equal(body.result.content[0].text, "Resolve not running");
   assert.doesNotMatch(body.result.content[0].text, /mutation may be partial/);
 });
+
+test("inspect_resolve passes track paging and bins args to the worker, rejects junk", async () => {
+  const seen: any[] = [];
+  const app = createApp(
+    {
+      clientBudget: async () => {},
+      enqueue: async (_op: string, payload: any) => {
+        seen.push(payload);
+        return "job";
+      },
+      result: async () => ({ ok: true, result: { ok: 1 } }),
+    } as unknown as Store,
+    cfg,
+  );
+  const call = async (args: any) => {
+    const r = await app.fetch(
+      req("/mcp", cfg.clientToken, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "inspect_resolve", arguments: args },
+      }),
+    );
+    return (await r.json()) as any;
+  };
+  const paged = {
+    domain: "inventory",
+    track_type: "video",
+    track_index: 1,
+    offset: 50,
+    limit: 200,
+    media_offset: 100,
+    media_limit: 200,
+  };
+  assert.ok(!(await call(paged)).result.isError);
+  assert.deepEqual(seen.at(-1), paged);
+  const bins = { domain: "bins", bin_path: ["Footage", "Cam A"], offset: 0, limit: 50 };
+  assert.ok(!(await call(bins)).result.isError);
+  assert.deepEqual(seen.at(-1), bins);
+  const n = seen.length;
+  for (const bad of [
+    { domain: "inventory", limit: 201 },
+    { domain: "inventory", track_type: "video" },
+    { domain: "bins", bin_path: ["a/b"] },
+    { domain: "bins", extra: 1 },
+  ]) {
+    const r: any = await call(bad);
+    assert.ok(r.error || r.result?.isError, JSON.stringify(bad));
+  }
+  assert.equal(seen.length, n);
+});

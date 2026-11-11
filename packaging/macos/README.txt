@@ -1,8 +1,13 @@
-Grokbot Davinci 0.7.0 for Peter's Mac
+Grokbot Davinci 0.8.0 for Peter's Mac
 =====================================
 
-Do this after the Neon relay function "resolve" has been updated to 0.7.0.
-An older relay will reject this worker, because it no longer sends a two-hour session.
+New in 0.8.0:
+  - Page through any timeline track's clips (with ids) past the first 50.
+  - "bin" edits: create Media Pool bins, and move media items, timelines and bins
+    into a bin. Nothing is ever deleted.
+  - "bins" read domain to list the Media Pool bin tree.
+The Neon relay function "resolve" is updated to 0.8.0 separately; the 0.7.0 relay
+still works with this worker but will not accept the new bin/paging arguments.
 
 Steps:
 1. Quit Grokbot Resolve Connector if it is open.

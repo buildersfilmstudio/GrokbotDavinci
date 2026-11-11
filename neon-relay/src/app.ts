@@ -177,7 +177,7 @@ export function createApp(store: Store, cfg: Config) {
         // Every authenticated MCP request gets a durable quota, including initialize/list.
         await store.clientBudget();
         const server = new Server(
-          { name: "grokbot-davinci-neon", version: "0.7.0" },
+          { name: "grokbot-davinci-neon", version: "0.8.0" },
           { capabilities: { tools: {} } },
         );
         async function query(op: string, payload = {}) {
@@ -209,17 +209,7 @@ export function createApp(store: Store, cfg: Config) {
           current_timeline: "timeline",
           current_media_bin: "media",
         };
-        const inspectSchema = {
-          type: "object",
-          additionalProperties: false,
-          required: ["domain"],
-          properties: {
-            domain: {
-              enum: ["capabilities", "inventory", "audio", "fusion", "render"],
-            },
-            clip_id: { type: "string", pattern: "^[A-Za-z0-9_:-]{1,128}$" },
-          },
-        };
+        const inspectSchema = schemas.inspection;
         const tools = [
           ...Object.keys(reads).map((name) => ({
             name,
@@ -232,13 +222,13 @@ export function createApp(store: Store, cfg: Config) {
           })),
           {
             name: "inspect_resolve",
-            description: "Read-only scoped API inventory",
+            description: "Read-only scoped API inventory. domain=inventory pages one track with track_type+track_index+offset+limit (<=200 clips per call, ids included); domain=bins lists the Media Pool bin tree (optionally one bin's items via bin_path).",
             inputSchema: inspectSchema,
           },
           {
             name: "prepare_edit",
             description:
-              "Validate a typed scoped edit on the Mac and return exact plan/digest. Does not edit or grant approval. Supports 16 kinds: copy_project, relink_media, copy_timeline, track, append_clip, transform, marker, title, import_media, voice_isolation, fairlight_preset, cdl, lut, fusion_build, queue_render, start_render.",
+              "Validate a typed scoped edit on the Mac and return exact plan/digest. Does not edit or grant approval. Supports 17 kinds: copy_project, relink_media, copy_timeline, track, append_clip, transform, marker, title, import_media, voice_isolation, fairlight_preset, cdl, lut, fusion_build, queue_render, start_render, bin (create a Media Pool bin; move media items, timelines or bins into a bin; never deletes).",
             inputSchema: schemas.preparation,
           },
           {

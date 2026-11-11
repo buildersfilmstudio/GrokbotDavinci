@@ -1,6 +1,6 @@
 """A closed read-only protocol; never transmit Python code or filesystem paths."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Operation = Literal[
@@ -54,7 +54,7 @@ MAX_RESULT = 49152
 
 
 class Inspection(StrictModel):
-    domain: Literal["capabilities", "inventory", "audio", "fusion", "render"]
+    domain: Literal["capabilities", "inventory", "audio", "fusion", "render", "bins"]
     clip_id: str | None = Field(
         default=None, max_length=128, pattern=r"^[A-Za-z0-9_:-]+$"
     )
@@ -65,9 +65,15 @@ class Inspection(StrictModel):
     limit: int = Field(default=50, ge=1, le=200)
     media_offset: int = Field(default=0, ge=0, le=1000000)
     media_limit: int = Field(default=100, ge=1, le=200)
+    # Media Pool bin name path below the root for domain "bins" (empty list = root).
+    bin_path: list[
+        Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[^/\\\x00-\x1f]+$")]
+    ] | None = Field(default=None, max_length=8)
 
     @model_validator(mode="after")
     def paging(self):
         if (self.track_type is None) != (self.track_index is None):
             raise ValueError("track_type and track_index must be specified together")
+        if self.bin_path is not None and self.domain != "bins":
+            raise ValueError("bin_path is only valid for the bins domain")
         return self
