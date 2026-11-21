@@ -19,7 +19,7 @@ Separate client/worker bearer tokens live only in owner-readable files and Funct
 secret environment. Constant-time fixed-size SHA256 comparisons reject invalid
 credentials **before body parsing, Postgres, queue or SDK work**. Exact URL/Host
 checks and Origin rejection remain enabled. Requests max64KiB/results max32KiB.
-Authenticated MCP requests have a shared durable 600/day cap; active queued work
+Authenticated MCP requests have a shared durable 100000/day cap; active queued work
 max16; retained receipts max4096. The native HTTPS URL is still reachable, and
 invalid traffic can consume Function invocations/CPU before our 401. Repository
 privacy is not ingress protection. No zero-abuse or guaranteed-availability claim.

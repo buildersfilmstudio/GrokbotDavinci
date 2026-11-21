@@ -54,7 +54,7 @@ export class Store {
   async clientBudget() {
     return this.tx(async (c) => {
       const r = await c.query(
-        "INSERT INTO gbd_budget(day,sessions,client_calls) VALUES(CURRENT_DATE,0,1) ON CONFLICT(day) DO UPDATE SET client_calls=gbd_budget.client_calls+1 WHERE gbd_budget.client_calls<600 RETURNING day",
+        "INSERT INTO gbd_budget(day,sessions,client_calls) VALUES(CURRENT_DATE,0,1) ON CONFLICT(day) DO UPDATE SET client_calls=gbd_budget.client_calls+1 WHERE gbd_budget.client_calls<100000 RETURNING day",
       );
       if (!r.rowCount) throw Error("daily_client_budget_exhausted");
     });
