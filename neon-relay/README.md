@@ -89,7 +89,7 @@ without connecting to or editing Resolve. The published schemas are generated fr
 the same Python models; schema parity is regression-tested. Python/Node digest
 verification uses RFC8785 canonical JSON including floats/defaults/Unicode. Upgrading
 changes older plan digests; obtain new explicit approvals, never reset consumed ones.
-Use documented Resolve scripting environment from the root README. Session must be renewed explicitly; losing a response never
+Use documented Resolve scripting environment from the root README. Losing a response never
 requeues a claimed job. Human approval is not part of the execute path. Identical completion receipts are idempotent only while
 unexpired; wrong lease, changed result, unclaimed or expired receipts fail closed.
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
-import { Store } from "../src/store.js";
+import { Store, LEGACY_SESSION_NO_EXPIRY } from "../src/store.js";
 import type { Pool } from "pg";
 test("Postgres queue leases, expiry, completion replay, durable budget and sessions", async () => {
   const db = new PGlite();
@@ -48,9 +48,39 @@ test("Postgres queue leases, expiry, completion replay, durable budget and sessi
     /expired/,
   );
   await assert.rejects(store.result(id), /expired/);
-  for (let i = 0; i < 6; i++) await store.session();
+  const granted = await store.session();
+  assert.equal(Number(granted.expires_at), LEGACY_SESSION_NO_EXPIRY);
+  for (let i = 1; i < 6; i++) await store.session();
   await assert.rejects(store.session(), /budget/);
   await db.query("UPDATE gbd_budget SET client_calls=100000");
   await assert.rejects(store.clientBudget(), /budget/);
+  await db.close();
+});
+
+test("worker presence is not time-limited and closing Resolve fails unclaimed jobs", async () => {
+  const db = new PGlite();
+  await db.exec(
+    await readFile(new URL("../schema.sql", import.meta.url), "utf8"),
+  );
+  const query = async (sql: string, args: any[] = []) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    const r = await db.query(sql, args);
+    return { ...r, rowCount: r.affectedRows ?? r.rows.length };
+  };
+  const store = new Store({
+    query,
+    connect: async () => ({ query, release() {} }),
+  } as unknown as Pool);
+  assert.equal(await store.isExplicitlyOffline("peters-mac"), false);
+  await store.setOnline("peters-mac", true);
+  assert.equal(await store.isExplicitlyOffline("peters-mac"), false);
+  const id = await store.enqueue("version", {});
+  await store.setOnline("peters-mac", false);
+  assert.equal(await store.isExplicitlyOffline("peters-mac"), true);
+  assert.deepEqual(await store.result(id), {
+    ok: false,
+    result: { error: "resolve_unavailable" },
+  });
+  assert.equal(await store.claim("peters-mac"), null);
   await db.close();
 });

@@ -69,7 +69,6 @@ export function createApp(store: Store, cfg: Config) {
       v.worker !== cfg.workerId ||
       !Number.isFinite(v.exp) ||
       v.exp <= Date.now() / 1000 ||
-      v.exp > Date.now() / 1000 + 7201 ||
       !z.uuid().safeParse(v.id).success
     )
       throw Error("expired_session");
@@ -151,6 +150,17 @@ export function createApp(store: Store, cfg: Config) {
             void v;
             return Response.json({ job: await store.claim(cfg.workerId) });
           }
+          if (path === "/worker/presence") {
+            const v = z
+              .object({
+                worker_id: z.literal(cfg.workerId),
+                online: z.boolean(),
+              })
+              .strict()
+              .parse(data);
+            await store.setOnline(v.worker_id, v.online);
+            return Response.json({ ok: true });
+          }
           const match = path.match(
             /^\/worker\/jobs\/([0-9a-f-]{36})\/complete$/,
           );
@@ -181,6 +191,11 @@ export function createApp(store: Store, cfg: Config) {
           { capabilities: { tools: {} } },
         );
         async function query(op: string, payload = {}) {
+          if (
+            typeof store.isExplicitlyOffline === "function" &&
+            (await store.isExplicitlyOffline(cfg.workerId))
+          )
+            throw Error("resolve_unavailable");
           const id = await store.enqueue(op, payload);
           const deadline = Date.now() + 23000;
           while (Date.now() < deadline) {

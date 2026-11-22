@@ -147,29 +147,39 @@ def resolve_process_running():
         return False
 
 
+def _notify_presence(worker, online):
+    method = getattr(worker, "set_presence", None)
+    if callable(method):
+        method(online)
+
+
 def run_while_resolve_open(worker, is_running=resolve_process_running, sleep=time.sleep):
     """Poll the relay only while Resolve is running; return when it quits."""
-    if not is_running():
-        print("Resolve is not running; worker stopping.", flush=True)
-        return
-    while is_running():
-        try:
-            worker.run_once()
-            sleep(5)
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in (401, 403):
-                raise SystemExit(
-                    "Worker authorization rejected; check provisioning"
-                ) from None
-            print("Relay rejected request; retrying in 5 seconds", flush=True)
-            sleep(5)
-        except (httpx.TransportError, ValueError):
-            print(
-                "Relay unavailable or invalid job; retrying in 5 seconds",
-                flush=True,
-            )
-            sleep(5)
-    print("Resolve closed; worker stopping.", flush=True)
+    try:
+        if not is_running():
+            print("Resolve is not running; worker stopping.", flush=True)
+            return
+        _notify_presence(worker, True)
+        while is_running():
+            try:
+                worker.run_once()
+                sleep(5)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in (401, 403):
+                    raise SystemExit(
+                        "Worker authorization rejected; check provisioning"
+                    ) from None
+                print("Relay rejected request; retrying in 5 seconds", flush=True)
+                sleep(5)
+            except (httpx.TransportError, ValueError):
+                print(
+                    "Relay unavailable or invalid job; retrying in 5 seconds",
+                    flush=True,
+                )
+                sleep(5)
+        print("Resolve closed; worker stopping.", flush=True)
+    finally:
+        _notify_presence(worker, False)
 
 
 class Worker:
@@ -183,6 +193,23 @@ class Worker:
             reader,
             clock,
         )
+
+    def set_presence(self, online):
+        """Tell the relay the session started or ended. Older relays may lack the route."""
+        try:
+            r = self.client.post(
+                "/worker/presence",
+                json={"worker_id": self.worker_id, "online": bool(online)},
+            )
+            if r.status_code in (404, 405):
+                return
+            r.raise_for_status()
+        except (httpx.HTTPStatusError, httpx.TransportError):
+            print(
+                "Relay did not acknowledge session "
+                + ("start." if online else "close."),
+                flush=True,
+            )
 
     def run_once(self):
         # Buffered by httpx; reject a misconfigured/hostile relay before JSON processing.

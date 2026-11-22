@@ -1,5 +1,10 @@
-Grokbot Davinci 0.9.1 for Peter's Mac
+Grokbot Davinci 0.9.2 for Peter's Mac
 =====================================
+
+New in 0.9.2:
+  - The editing session has no time limit. It ends when you quit DaVinci Resolve.
+    The worker tells the relay, so tools stop immediately instead of waiting on a timer.
+  - You still do not click Renew in Grokbot Resolve Connector.
 
 New in 0.9.1:
   - New edit kind fusion_comp: list a clip's Fusion comps, activate one by name, or delete
@@ -24,8 +29,9 @@ New in 0.9.0 (clip-level editing on working copies, Resolve 21.1/21.2 API):
   - Everything runs only on a registered working copy; originals are never touched.
   - These are new and were tested against simulated Resolve objects only. The first run
     should be api_probe, then one clip checked with the frame read.
-The Neon relay function "resolve" is updated to 0.9.1 separately; it must be on 0.9.1
-to accept fusion_comp and restore_comp.
+The Neon relay function "resolve" is updated to 0.9.2 separately; it must be on 0.9.2
+to record the session ending when Resolve quits. An older relay still works; the worker
+ignores a missing presence route. 0.9.1 is still required for fusion_comp and restore_comp.
 
 Steps:
 1. Quit Grokbot Resolve Connector if it is open.

@@ -427,3 +427,53 @@ test("inspect_resolve passes track paging and bins args to the worker, rejects j
   }
   assert.equal(seen.length, n);
 });
+
+test("worker presence requires the worker token and fail-fasts MCP reads when Resolve is closed", async () => {
+  let online: boolean | null = null;
+  let enqueued = 0;
+  const app = createApp(
+    {
+      setOnline: async (_id: string, value: boolean) => {
+        online = value;
+      },
+      isExplicitlyOffline: async () => online === false,
+      clientBudget: async () => {},
+      enqueue: async () => {
+        enqueued++;
+        return "job";
+      },
+      result: async () => null,
+    } as unknown as Store,
+    cfg,
+  );
+  assert.equal(
+    (
+      await app.fetch(
+        req("/worker/presence", cfg.clientToken, {
+          worker_id: "peters-mac",
+          online: false,
+        }),
+      )
+    ).status,
+    401,
+  );
+  const off = await app.fetch(
+    req("/worker/presence", cfg.workerToken, {
+      worker_id: "peters-mac",
+      online: false,
+    }),
+  );
+  assert.equal(off.status, 200);
+  const r = await app.fetch(
+    req("/mcp", cfg.clientToken, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "current_project", arguments: {} },
+    }),
+  );
+  const body: any = await r.json();
+  assert.equal(body.result.isError, true);
+  assert.equal(body.result.content[0].text, "Resolve not running");
+  assert.equal(enqueued, 0);
+});

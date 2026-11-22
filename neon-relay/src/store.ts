@@ -1,5 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+// Legacy /owner/session rows still require expires_at (NOT NULL).
+// Live worker presence is not time-limited; it ends when Resolve quits.
+export const LEGACY_SESSION_NO_EXPIRY = 253402300799; // 9999-12-31T23:59:59Z
 export const canonical = (v: any): string =>
   JSON.stringify(
     v === null || typeof v !== "object"
@@ -45,8 +48,8 @@ export class Store {
       const {
         rows: [s],
       } = await c.query(
-        "INSERT INTO gbd_sessions(id,expires_at,last_claim) VALUES($1,extract(epoch from now())+7200,0) RETURNING *",
-        [randomUUID()],
+        "INSERT INTO gbd_sessions(id,expires_at,last_claim) VALUES($1,$2,0) RETURNING *",
+        [randomUUID(), LEGACY_SESSION_NO_EXPIRY],
       );
       return s;
     });
@@ -88,7 +91,7 @@ export class Store {
         [workerId],
       );
       const admission = await c.query(
-        "UPDATE gbd_workers SET last_claim=extract(epoch from now()) WHERE id=$1 AND last_claim<extract(epoch from now())-4 RETURNING id",
+        "UPDATE gbd_workers SET last_claim=extract(epoch from now()), online=true WHERE id=$1 AND last_claim<extract(epoch from now())-4 RETURNING id",
         [workerId],
       );
       if (!admission.rowCount) throw Error("poll_too_fast");
@@ -122,6 +125,29 @@ export class Store {
       );
       return "completed";
     });
+  }
+  async setOnline(workerId: string, online: boolean) {
+    return this.tx(async (c) => {
+      await c.query(
+        "INSERT INTO gbd_workers(id, last_claim, online) VALUES($1, 0, $2) ON CONFLICT (id) DO UPDATE SET online=$2",
+        [workerId, online],
+      );
+      if (!online) {
+        const result = { error: "resolve_unavailable" };
+        await c.query(
+          "UPDATE gbd_jobs SET done=true,ok=false,result=$1,receipt=$2 WHERE claimed=false AND done=false",
+          [JSON.stringify(result), hash(canonical({ ok: false, result }))],
+        );
+      }
+    });
+  }
+  async isExplicitlyOffline(workerId: string) {
+    const {
+      rows: [w],
+    } = await this.pool.query("SELECT online FROM gbd_workers WHERE id=$1", [
+      workerId,
+    ]);
+    return Boolean(w) && w.online === false;
   }
   async result(id: string) {
     const {

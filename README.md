@@ -26,8 +26,7 @@ including `prepare_edit` and `execute_edit` with the same 14 typed actions as Py
 Version/project/timeline reads were live-tested through the outbound Mac worker.
 Invalid/missing bearer credentials return401. Discovery is not an editing roundtrip.
 The worker stays connected while DaVinci Resolve is running and stops polling when
-Resolve quits. A LaunchAgent starts it again when Resolve reopens. No two-hour
-renewal is required. Existing connected clients may need tool discovery refreshed,
+Resolve quits. The worker tells the relay that the session has ended, so tools fail immediately with “Resolve not running” instead of waiting on a timer. A LaunchAgent starts it again when Resolve reopens. There is no session time limit. Existing connected clients may need tool discovery refreshed,
 not a new endpoint.
 
 ## Implemented tools (v0.4, both relays)
@@ -471,6 +470,19 @@ Deliberately not exposed, with reasons:
 - Waveform/audio inspection: the API cannot read samples. Render audio to WAV and analyze
   it outside Resolve.
 
+
+## v0.9.2: Session ends when Resolve quits
+
+The worker already stopped polling when DaVinci Resolve closed. It now also tells the
+relay (`POST /worker/presence`) so a closed session is marked offline immediately.
+Unclaimed jobs are failed with `resolve_unavailable`, and MCP reads return
+“Resolve not running” without waiting 23 seconds. There is no two-hour (or any)
+session time limit. The daily session budget is unchanged. The Grokbot Resolve
+Connector Mac app is not in this repository; its Renew button is unused after 0.7.0.
+
+This needs a relay deploy (`migrations/004-worker-online.sql`, then the 0.9.2 function)
+and a Mac worker reinstall. Until then the worker still stops when Resolve quits; the
+presence call is ignored by older relays.
 
 ## v0.9.1: Fusion comp management and a safer `sharpen`
 
